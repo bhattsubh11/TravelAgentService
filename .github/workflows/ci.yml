@@ -1,0 +1,37 @@
+name: backend
+on: [push, pull_request]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: coupletravel
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: coupletravel_tests
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U coupletravel -d coupletravel_tests"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      COUPLETRAVEL_TEST_POSTGRES: Host=localhost;Database=coupletravel_tests;Username=coupletravel;Password=local-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet tool restore
+      - run: dotnet build
+      - run: dotnet test --no-build --logger trx --results-directory artifacts/test-results
+      - name: Compose startup and discovery
+        shell: pwsh
+        run: |
+          Copy-Item .env.example .env
+          Copy-Item config/appsettings.ExternalGateway.example.json config/appsettings.ExternalGateway.local.json
+          docker compose config --quiet
+          docker compose up --build -d --wait --wait-timeout 180
+          ./scripts/compose-smoke.ps1
+      - if: always()
+        run: docker compose down
+

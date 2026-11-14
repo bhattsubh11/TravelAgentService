@@ -1,0 +1,22 @@
+$ErrorActionPreference = 'Stop'
+# Run after docker compose up --build -d. Uses only the public Gateway.
+$base = 'http://localhost:8080'
+$body = @{ destination='Bali'; budget=2500; currency='USD'; durationDays=7; preferences=@('beaches','quiet') } | ConvertTo-Json
+$job = Invoke-RestMethod "$base/api/v1/research/jobs" -Method Post -ContentType 'application/json' -Body $body
+$deadline = (Get-Date).AddSeconds(60)
+do {
+    Start-Sleep -Milliseconds 250
+    $status = Invoke-RestMethod "$base$($job.statusUrl)"
+} while ($status.status -notin @('Completed','Failed','Cancelled') -and (Get-Date) -lt $deadline)
+if ($status.status -ne 'Completed') { throw "Research did not complete: $($status.status)" }
+$result = Invoke-RestMethod "$base$($job.resultsUrl)"
+if ($result.destinations.Count -ne 4 -or !$result.isMock) { throw 'Unexpected mock results' }
+# Execute DNS and health requests inside the existing container; no internal host ports are needed.
+docker compose exec -T gateway curl --fail --silent http://business-service:8080/health
+if ($LASTEXITCODE -ne 0) { throw 'Business DNS/health failed' }
+docker compose exec -T business-service curl --fail --silent http://database-service:8080/health
+if ($LASTEXITCODE -ne 0) { throw 'Database DNS/health failed' }
+docker compose exec -T business-service curl --fail --silent http://external-gateway:8080/health
+if ($LASTEXITCODE -ne 0) { throw 'External Gateway DNS/health failed' }
+Write-Output 'PASS: Docker service discovery and mock end-to-end research.'
+

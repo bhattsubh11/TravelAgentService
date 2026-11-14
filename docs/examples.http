@@ -1,0 +1,43 @@
+@baseUrl = http://localhost:8080
+@jobId = REPLACE_WITH_RETURNED_JOB_ID
+
+### Create (repeat the UUID only for the same payload)
+POST {{baseUrl}}/api/v1/research/jobs
+Content-Type: application/json
+Idempotency-Key: 8f1bc788-95aa-4cf7-a53b-5af3c012e9de
+X-Correlation-ID: example-request
+
+{
+  "destination": "Bali",
+  "budget": 2500,
+  "currency": "USD",
+  "durationDays": 7,
+  "preferences": ["beaches", "quiet", "food"]
+}
+
+### Poll (back off on 429)
+GET {{baseUrl}}/api/v1/research/jobs/{{jobId}}
+
+### Results (409 before Completed)
+GET {{baseUrl}}/api/v1/research/jobs/{{jobId}}/results
+
+### Cancel (204 or 409 if already terminal)
+POST {{baseUrl}}/api/v1/research/jobs/{{jobId}}/cancel
+
+### Public OpenAPI
+GET {{baseUrl}}/api/v1/openapi.json
+
+# Compact example result (evidence list abbreviated; actual responses include full evidence):
+# {
+#   "jobId": "...",
+#   "destinations": [{
+#     "rank": 1, "name": "Ubud", "estimatedCost": 1625, "currency": "USD",
+#     "score": 88.5,
+#     "components": {"budget":1,"romance":0.95,"preferences":0.9,"convenience":0.7,"confidence":0.5},
+#     "explanation": "Mock policy score 88.50/100. Components use the configured weights; estimates are synthetic.",
+#     "evidence": [], "isMock": true
+#   }],
+#   "warnings": ["MOCK DATA: synthetic fixtures; no travel prices or citations have been verified."],
+#   "isMock": true
+# }
+

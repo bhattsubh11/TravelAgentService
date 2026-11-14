@@ -1,0 +1,147 @@
+"""Launch all four built services against a dedicated PostgreSQL database and exercise REST boundaries.
+Requires COUPLETRAVEL_SMOKE_POSTGRES; never uses paid providers. Processes are cleaned up on exit.
+"""
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTIFACTS = ROOT / "artifacts" / "smoke"
+PORTS = {"Gateway": 18080, "BusinessService": 18081, "DatabaseService": 18082, "ExternalGateway": 18083}
+processes = {}
+logs = []
+
+def request(path, method="GET", body=None, port=18080, headers=None):
+    data = None if body is None else json.dumps(body).encode()
+    hdrs = {"Content-Type": "application/json", "X-Correlation-ID": "smoke-run", **(headers or {})}
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            raw = response.read()
+            value = json.loads(raw) if raw and "json" in response.headers.get("Content-Type", "") else raw.decode()
+            return response.status, value
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        return error.code, json.loads(raw) if raw else None
+
+def wait_health(name):
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        if processes[name].poll() is not None:
+            raise RuntimeError(f"{name} exited; inspect artifacts/smoke/{name}.log")
+        try:
+            if request("/health", port=PORTS[name])[0] == 200:
+                return
+        except (OSError, urllib.error.URLError):
+            pass
+        time.sleep(.1)
+    raise TimeoutError(f"{name} did not become healthy")
+
+def start(name, database):
+    service = ROOT / "src" / f"CoupleTravel.{name}"
+    binary = service / "bin" / "Debug" / "net10.0" / f"CoupleTravel.{name}.dll"
+    env = os.environ.copy()
+    # Force mock configuration even when the parent shell has production provider variables.
+    env.update({
+        "OpenAI__Mode": "Mock", "OpenAI__ApiKey": "", "OpenAI__Model": "",
+        "ExternalConfigPath": str(ARTIFACTS / "empty-provider.json"),
+        "ConnectionStrings__Travel": database,
+        "Services__Database": "http://127.0.0.1:18082/",
+        "Services__External": "http://127.0.0.1:18083/",
+        "ReverseProxy__Clusters__business__Destinations__primary__Address": "http://127.0.0.1:18081/",
+        "Worker__LeaseSeconds": "10", "Worker__RenewSeconds": "2",
+        "Worker__PollMilliseconds": "100", "WebSearch__MockDelayMilliseconds": "400",
+        "Logging__LogLevel__Default": "Warning",
+    })
+    stream = open(ARTIFACTS / f"{name}.log", "a", encoding="utf-8")
+    logs.append(stream)
+    processes[name] = subprocess.Popen(["dotnet", str(binary), "--urls", f"http://127.0.0.1:{PORTS[name]}"],
+        cwd=service, env=env, stdout=stream, stderr=subprocess.STDOUT,
+        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+    wait_health(name)
+
+def stop(name, crash=False):
+    process = processes[name]
+    if crash:
+        process.kill()
+    else:
+        process.terminate()
+    process.wait(timeout=10)
+
+def poll_job(job_id, predicate, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        code, job = request(f"/api/v1/research/jobs/{job_id}")
+        assert code == 200, (code, job)
+        if predicate(job):
+            return job
+        time.sleep(.5)
+    raise TimeoutError(f"Job {job_id} did not reach expected state")
+
+def main():
+    database = os.environ.get("COUPLETRAVEL_SMOKE_POSTGRES")
+    if not database:
+        raise SystemExit("Set COUPLETRAVEL_SMOKE_POSTGRES to a dedicated PostgreSQL database.")
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    payload = {"destination": "Bali", "budget": 2500, "currency": "USD", "durationDays": 7, "preferences": ["beaches", "quiet", "food"]}
+    try:
+        for name in ["ExternalGateway", "DatabaseService", "BusinessService", "Gateway"]:
+            start(name, database)
+        assert request("/internal/v1/jobs/claim", "POST", {})[0] == 404
+        assert request("/api/v1/research/jobs", "POST", {"budget": -1})[0] == 400
+        key = str(uuid.uuid4())
+        code, accepted = request("/api/v1/research/jobs", "POST", payload, headers={"Idempotency-Key": key})
+        assert code == 202, (code, accepted)
+        assert request("/api/v1/research/jobs", "POST", payload, headers={"Idempotency-Key": key})[1]["jobId"] == accepted["jobId"]
+        job = poll_job(accepted["jobId"], lambda j: j["status"] in ["Completed","Failed"])
+        assert job["status"] == "Completed", job
+        code, results = request(accepted["resultsUrl"])
+        assert code == 200 and len(results["destinations"]) == 4 and results["isMock"], (code, results)
+        assert [d["rank"] for d in results["destinations"]] == [1,2,3,4]
+        expected = ["Queued","PreparingResearch","DiscoveringDestinations","CollectingSources","EvaluatingSources","RankingDestinations","Completed"]
+        assert [s["status"] for s in job["stages"]] == expected, job
+        assert all(s["isMock"] for d in results["destinations"] for s in d["evidence"])
+        # Persisted data remains readable after Database Service restarts.
+        stop("DatabaseService")
+        start("DatabaseService", database)
+        assert request(accepted["resultsUrl"])[0] == 200
+        # Kill the actual worker process while a job owns a lease; the replacement must reclaim it.
+        _, abandoned = request("/api/v1/research/jobs", "POST", payload)
+        poll_job(abandoned["jobId"], lambda j: j["status"] == "CollectingSources")
+        stop("BusinessService", crash=True)
+        start("BusinessService", database)
+        recovered = poll_job(abandoned["jobId"], lambda j: j["status"] in ["Completed","Failed"], timeout=35)
+        assert recovered["status"] == "Completed" and recovered["attempt"] == 2, recovered
+        # A terminal cancellation must remain cancelled after the workflow has time to finish.
+        _, cancelled = request("/api/v1/research/jobs", "POST", payload)
+        assert request(cancelled["statusUrl"] + "/cancel", "POST")[0] == 204
+        time.sleep(1)
+        assert request(cancelled["statusUrl"])[1]["status"] == "Cancelled"
+        assert request(cancelled["resultsUrl"])[0] == 409
+        code, spec = request("/api/v1/openapi.json")
+        assert code == 200 and "/api/v1/research/jobs" in spec["paths"]
+        docs = ROOT / "docs"
+        docs.mkdir(exist_ok=True)
+        (docs / "openapi.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+        (ARTIFACTS / "sample-results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+        print("PASS: four health checks; gateway isolation; validation; idempotency; complete ranked workflow; database restart; worker crash/lease recovery; cancellation; exported OpenAPI.")
+    finally:
+        for process in processes.values():
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+        for stream in logs:
+            stream.close()
+
+if __name__ == "__main__":
+    main()
+
