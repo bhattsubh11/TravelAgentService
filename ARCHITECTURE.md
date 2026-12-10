@@ -1,40 +1,70 @@
-# CoupleTravel AI architecture
+# CoupleTravel AI Middle-Tier Architecture
 
-## Service boundaries
+Purpose: runtime architecture reference for the four .NET 10 middle-tier services. For mandatory cross-repository architectural invariants, see [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
+Style: ASD-STE100 (Simplified Technical English).
+
+## Document Map
+
+| Document | Purpose |
+| --- | --- |
+| [`README.md`](README.md) | Setup, configuration, API usage, build, and test commands. |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the four middle-tier services (this file). |
+| [`VALIDATION.md`](VALIDATION.md) | Verification results and environment limits. |
+| [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
+| [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
+| [`docs/PROJECT_MEMORY.md`](docs/PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status. |
+| [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) | Completed Cycle 0 record and step-by-step plan for Cycles 1 to 6. |
+
+---
+
+## 1. Service Boundaries
 
 ```mermaid
 flowchart LR
-    UI[Separate React repository] --> G[Gateway / YARP :8080]
-    G --> B[Business Service]
-    B --> D[Database Service]
-    D --> P[(PostgreSQL)]
-    B --> E[External Gateway]
-    E --> O[Official OpenAI SDK]
-    E --> S[Mock search provider / future permitted providers]
+    UI["React UI (:5173)"] --> G["Gateway / YARP (:8080)"]
+    G --> B["Business Service (:8081)"]
+    B --> D["Database Service (:8082)"]
+    D --> P[("PostgreSQL")]
+    B --> E["External Gateway (:8083)"]
+    E --> O["Official OpenAI SDK"]
+    E --> S["Mock Search Provider / Future Providers"]
 ```
 
-One backend repository contains four executables, stable DTO contracts, cross-cutting defaults, and four test projects. Every service is independently buildable/deployable. REST calls use Docker DNS; no service relies on another service's EF entities or internal classes.
+This repository contains four independently deployable ASP.NET Core services, two shared class libraries (`CoupleTravel.Contracts` and `CoupleTravel.Common`), and four xUnit test projects. Services communicate over HTTP using shared DTO records. No service references another service's EF Core entities or internal classes.
 
-Gateway owns routing, origin policy, rate limiting, correlation IDs and downstream timeouts. Configuration forwards only versioned research routes and the public Business OpenAPI document. Controllers perform typed request validation downstream; Gateway contains no research logic, credentials, EF references, or LLM SDK calls.
+- **Gateway** owns public routing, CORS policy, IP rate limiting, correlation IDs, request size limits, and downstream timeouts. It forwards only allow-listed routes (`/api/v1/research/{**catch-all}`, `/api/v1/countries`, `/api/v1/openapi.json`) and exposes `/health`. It contains no domain logic, database clients, or provider credentials.
+- **Business Service** owns public controllers, operation handlers (`IOperationHandler<TInput, TOutput>`), background worker loops, research and ranking agents, `AgentToolHarness`, and deterministic score arithmetic. It talks to Database Service and External Gateway exclusively through typed `HttpClient` adapters.
+- **Database Service** exclusively owns PostgreSQL, EF Core (`TravelDbContext`), migrations, transactional state changes, row locks, leases, fencing tokens, evidence, candidates, and rankings. Each HTTP request uses its own scoped `DbContext`.
+- **External Gateway** exclusively owns provider secrets, the official OpenAI SDK adapter, web search adapters, provider timeouts, centralized retries, and outbound concurrency semaphores. Upstream SDK types stay private inside External Gateway.
 
-Business Service owns API/application coordination, research agents, the harness and deterministic ranking. Its infrastructure adapters are typed HTTP clients. Database and external-provider operations never bypass the corresponding service.
+---
 
-Database Service exclusively owns PostgreSQL, EF Core, migrations, transactional state changes, evidence, candidates, and rankings. A request gets its own scoped DbContext. External Gateway exclusively owns SDK/provider configuration, provider adapters and outbound provider budgets. The LLM API and search API return normalized DTOs; SDK request/response objects remain private.
+## 2. Operation-Based Dispatch (Hybrid Design)
 
-## Durable execution and consistency
+Business Service implements a hybrid operation architecture:
+1. Each public action has one dedicated `IOperationHandler<TInput, TOutput>` in `src/CoupleTravel.BusinessService/Operations/Operations.cs`:
+   - `StartResearchHandler` (checks `request.Country` against `Countries:Supported` and creates the job)
+   - `GetJobStatusHandler`
+   - `GetResultsHandler`
+   - `CancelResearchHandler`
+   - `ListCountriesHandler`
+2. `ResearchController` and `CountriesController` are thin HTTP doors. They parse headers (`Idempotency-Key`), invoke the matching handler, convert `OperationValidationException` into `400 ValidationProblemDetails`, and return HTTP status codes (`202`, `200`, `204`).
+3. Because handlers have zero dependency on `ControllerBase` or `HttpContext`, a single envelope endpoint (`POST /api/v1/operations`) can be added later without changing any handler.
 
-1. Creation validates the input and persists a Queued job before returning 202. A unique idempotency key handles duplicate/uncertain requests; reuse with a different payload is rejected.
-2. Business Service hosts a fixed number of asynchronous worker loops. Each loop claims one job through Database Service before executing.
-3. Claiming uses a PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`. Queued jobs or expired active leases are eligible. Claim increments the attempt and issues a new random fencing token.
-4. Every progress/evidence/result mutation locks the job row and validates its current status, fencing token and lease deadline. Renewal extends only the current live lease.
-5. Cancellation locks the same row, enters Cancelled and revokes the lease. A worker detects revocation at its next renewal; writes are rejected immediately. Completed, Failed, and Cancelled cannot transition to another status.
-6. Results, normalized ranking rows, and Completed status commit in a single transaction. Source evidence must match the actual persisted evidence, including citation details. Incomplete jobs cannot return final results.
-7. A process crash leaves persisted state and a lease. After expiry, another worker claims the job and restarts at PreparingResearch. Earlier attempt stages remain in history. Evidence is replaced idempotently when the new attempt reaches evaluation. Old owners cannot commit after recovery.
-8. Three abandoned attempts end in Failed. A job execution timeout persists Failed only when the worker still owns a valid lease. Host shutdown leaves recovery to the lease mechanism.
+---
 
-No in-memory queue determines correctness. At-least-once execution can repeat research/provider operations after a crash; stored final results are transactionally protected. A future provider with side effects must support its own idempotency keys. Fencing protects persisted state, even if a partitioned old process is briefly still doing external work. Database Service is the timestamp authority; synchronize clocks if deploying multiple Database Service replicas.
+## 3. Durable Execution and Lease Consistency
 
-Legal normal progression:
+1. **Create:** `StartResearchHandler` validates input and persists a `Queued` job row before Business Service returns `202`. A unique `IdempotencyKey` index handles retries; reusing a key with a different payload returns `409 idempotency_key_reused`.
+2. **Worker loops:** `ResearchWorker` runs a fixed number of asynchronous loops (`MaxConcurrentResearchJobs`). Each loop claims one job from Database Service before starting work.
+3. **Atomic claim:** Database Service claims a job inside a PostgreSQL transaction with `FOR UPDATE SKIP LOCKED`. Eligible rows are `Queued` jobs or non-terminal jobs with `LeaseExpiresAt <= Now`. Claiming increments `Attempt`, sets `LeaseExpiresAt`, and issues a new random `LeaseToken` (fencing token).
+4. **Fenced writes:** Every lease renewal, stage transition, evidence upload, and completion request locks the job row (`FOR UPDATE`) and checks that the status is non-terminal, `LeaseToken` matches, and `LeaseExpiresAt > Now`.
+5. **Cancellation:** `CancelResearch` locks the job row, transitions to `Cancelled`, and clears `LeaseToken` and `LeaseExpiresAt`. An active worker detects lease loss on its next write or heartbeat and aborts work. `Completed`, `Failed`, and `Cancelled` are final states.
+6. **Atomic completion:** `CompleteAsync` verifies that every cited source matches persisted `SourceEvidence`, writes `DestinationRankings`, stores `ResultsJson`, and sets `Completed` in one transaction. Incomplete jobs return `409 results_not_ready` on `/results`.
+7. **Crash recovery:** If a worker process crashes, its lease expires. Another worker claims the job on attempt `N + 1` and restarts from `PreparingResearch`. Prior attempt rows remain in `ResearchJobStages` for auditability. Evidence rows are replaced idempotently at `EvaluatingSources`. Fencing rejects late writes from the old worker.
+8. **Attempt limit:** If a job reaches 3 abandoned attempts (`Attempt >= 3` on claim), Database Service marks it `Failed` with `errorCode = "attempt_limit"`.
+
+Normal stage progression:
 
 ```mermaid
 stateDiagram-v2
@@ -44,88 +74,102 @@ stateDiagram-v2
     DiscoveringDestinations --> CollectingSources
     CollectingSources --> EvaluatingSources
     EvaluatingSources --> RankingDestinations
-    RankingDestinations --> Completed: results transaction
+    RankingDestinations --> Completed: atomic results transaction
     Queued --> Cancelled
     CollectingSources --> Cancelled
     CollectingSources --> Failed
 ```
 
-Failed and Cancelled are reachable from any nonterminal state. Lease recovery is the explicit exception that restarts an abandoned attempt at PreparingResearch. There are no direct controller-to-workflow calls.
+`Failed` and `Cancelled` can be reached from any non-terminal state. Lease expiry recovery is the sole rule that moves an active non-terminal state back to `PreparingResearch`.
 
-## Agents, tools, and ranking
+---
 
-`ITravelAgentOrchestrator` sequences dependent stages; `IResearchAgent` discovers candidates and collects independent destination branches; `IRankingAgent` handles separate source and destination ranking passes. `IDestinationRankingService` performs final C# arithmetic. All are DI substitutions.
+## 4. Agents, Tool Harness, and Deterministic Ranking
 
-The mock Research Agent plans destination-specific blog/vlog search queries, invokes `WebSearchTool` through the harness, validates HTTP(S) URLs, normalizes URLs, deduplicates sources, collects evidence, and aggregates bounded parallel branches. Failed branches contribute warnings; a job with no supported candidates fails. The current fixture agent models Ubud/Uluwatu/Nusa Dua/Sidemen for Bali and three fixture candidates elsewhere.
+### 4.1 Ports and Agents
 
-The harness registers typed tools with names/descriptions, checks input contracts, enforces an atomic invocation budget and a per-job semaphore, applies tool timeouts and cancellation, classifies failures, rejects empty outputs, and logs/traces invocations. There is no filesystem, shell, arbitrary content-fetching, or autonomous tool access.
+- `ITravelAgentOrchestrator` runs the sequential workflow stages.
+- `IResearchAgent` discovers candidate names and collects source evidence in bounded parallel branches (`MaxParallelDestinationsPerJob`).
+- `IRankingAgent` ranks sources and builds ranked destination results.
+- `IDestinationRankingService` calculates deterministic weighted scores in C#.
 
-Score components are finite values normalized/clamped to [0,1]. Final scores are weighted sums multiplied by 100. NaN/infinite values and invalid policies are rejected. Ties are ordered by destination name for reproducibility.
+### 4.2 Mock Research and Season Fixture
 
-| Source component | Default weight | Destination component | Default weight |
-| --- | ---: | --- | ---: |
-| Preference relevance | 40% | Budget fit | 30% |
-| Information quality | 20% | Romantic suitability | 30% |
-| Credibility | 20% | Activities/preferences | 20% |
-| Freshness | 10% | Travel convenience | 10% |
-| Budget relevance | 10% | Evidence confidence | 10% |
+- When `request.Destination` is omitted, `MockResearchAgent` discovers whole-country fixture destinations for `ID`, `TH`, `VN`, `JP`, and `SG`. When `Destination` contains `"bali"`, it returns `Ubud`, `Uluwatu`, `Nusa Dua`, and `Sidemen`; otherwise it generates three regional fixtures.
+- `MockResearchAgent` calls `web.search` through `AgentToolHarness`, keeps valid `http`/`https` URLs, strips URL fragments, deduplicates sources by SHA-256 GUID, and computes a season score via `SeasonTable.Score(request.Country, request.DepartureDate)` (`0.9` best month, `0.6` adjacent month, `0.3` off-season, `0.5` neutral when `DepartureDate` is null).
+- If all branches fail or produce zero candidates, the job fails with `no_supported_destinations`.
 
-`Ranking:SourceWeights` and `Ranking:DestinationWeights` must each contain five finite nonnegative weights summing to one, in the order above. Explanations include component scores and actual evidence objects. Fixture outputs visibly identify all scores, costs and links as synthetic; they are not presented as real research.
+### 4.3 Tool Harness
 
-### Microsoft Agent Framework decision
+`AgentToolHarness` registers typed `IAgentTool` implementations, validates inputs, enforces a per-job atomic budget (`MaxInvocationsPerJob`) and semaphore (`MaxParallelAgentsPerJob`), applies tool timeouts, rejects empty outputs, and records OpenTelemetry spans and metrics. No shell, filesystem, or arbitrary web-crawling tools exist.
 
-Reviewed Microsoft's current [Agent Framework overview](https://learn.microsoft.com/en-us/agent-framework/overview/) and [.NET workflow concepts](https://learn.microsoft.com/en-us/agent-framework/concepts/workflows/), plus the [Microsoft.Agents.AI package](https://www.nuget.org/packages/Microsoft.Agents.AI), on 14 November 2026. The published .NET API uses typed executors and `WorkflowBuilder`, with graph edges, events and checkpoint boundaries; NuGet publishes .NET 8-compatible assets that can be consumed from .NET 10.
+### 4.4 Deterministic Ranking Weights and Explanations
 
-The initial workflow is ordinary deterministic asynchronous C# with persistent checkpoints/leases owned by Database Service. No Agent Framework runtime package is installed: the mock agents do not need model-driven decisions, and introducing a second checkpoint owner would add complexity without improving this foundation. This is an explicit application of “where appropriate,” not an assertion of a tested runtime integration.
+All score components are finite numbers clamped to `[0, 1]`. Final scores are weighted sums multiplied by `100` and rounded to 4 decimal places. `NaN`, infinite numbers, or weights that do not sum to `1.0` are rejected. Ties break by ascending ordinal destination `Name` (or `Url` for sources).
 
-When real semantic discovery/relevance is introduced, implement another `IResearchAgent`/`IRankingAgent`, or a typed Agent Framework executor behind those ports. Route its model requests through `IExternalGatewayClient`; never embed the OpenAI SDK/key into Business Service. Keep Database Service as the durable authority, the harness as the tool allowlist, and deterministic C# as the final arithmetic layer. Verify/pin the then-current Agent Framework version and test its adapter before enabling it.
+| Source Component | Default Weight |
+| --- | ---: |
+| Preference relevance | `40%` (`0.40`) |
+| Information quality | `20%` (`0.20`) |
+| Credibility | `20%` (`0.20`) |
+| Freshness | `10%` (`0.10`) |
+| Budget relevance | `10%` (`0.10`) |
 
-## Persistence
+| Destination Component | Default Weight |
+| --- | ---: |
+| Budget fit (`budget`) | `25%` (`0.25`) |
+| Romantic suitability (`romance`) | `25%` (`0.25`) |
+| Activities and preferences (`preferences`) | `20%` (`0.20`) |
+| Season (`season`) | `10%` (`0.10`) |
+| Travel convenience (`convenience`) | `10%` (`0.10`) |
+| Evidence confidence (`confidence`) | `10%` (`0.10`) |
 
-EF migration creates `ResearchJobs`, `ResearchJobStages`, `SourceEvidence`, `CandidateDestinations`, and `DestinationRankings`. Jobs retain input, timestamps, correlation, attempts, lease metadata and sanitized errors. Related rows have job foreign keys with cascade deletion. Composite keys prevent duplicate source/candidate/rank rows within a job. JSONB stores stable DTO snapshots; no persistence entities cross service boundaries.
+Each `RankedDestination` carries a structured `Explanation(Summary, Highlights, Limitations)`. `ExplanationConverter` reads legacy plain-string JSON values so older database rows remain readable. Mock results set `isMock: true` and clearly state that costs, scores, season tables, and `example.com` URLs are synthetic.
 
-A unique idempotency index and a status/expiry/creation index support creation and polling. Transactional row locks serialize mutations without sharing a DbContext. Npgsql connection pooling is enabled; Compose sets a pool maximum above the configured database-operation limit.
+### 4.5 Microsoft Agent Framework Decision
 
-`IVectorStore`, `IEmbeddingRepository`, and `ISemanticSearchService` exist only inside Database Service. A future pgvector adapter, migrations, vector generation workflow and internal API can be added there without changing public research contracts. No extension, embeddings or vector indexes are created now.
+The current workflow uses deterministic asynchronous C# with durable checkpoints and leases owned by Database Service. `Microsoft.Agents.AI` is not installed for mock execution because model-driven graph decisions are unnecessary today and a second checkpoint store would duplicate Database Service ownership. When live semantic discovery and ranking are added, implement a new `IResearchAgent` / `IRankingAgent` (or Agent Framework executor behind those interfaces) that calls `IExternalGatewayClient`, keeps `AgentToolHarness` as the tool allow-list, and retains `DestinationRankingService` for final arithmetic.
 
-## Concurrency, cancellation, retries
+---
 
-| Configuration section | Setting | Default |
+## 5. Persistence Schema
+
+EF Core migration `InitialCreate` creates five PostgreSQL tables:
+- `ResearchJobs` (id, unique `IdempotencyKey`, `RequestJson`, `Status`, `Attempt`, `WorkerId`, `LeaseToken`, `LeaseExpiresAt`, `ErrorCode`, `ResultsJson`, `CorrelationId`, timestamps)
+- `ResearchJobStages` (stage history per attempt, FK cascade delete)
+- `SourceEvidence` (composite key `(JobId, SourceId)`, JSONB snapshot)
+- `CandidateDestinations` (composite key `(JobId, Name)`, JSONB snapshot)
+- `DestinationRankings` (composite key `(JobId, Rank)`, JSONB snapshot)
+
+Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` for claim polling. `IVectorStore`, `IEmbeddingRepository`, and `ISemanticSearchService` live inside Database Service as extension ports for future `pgvector` support without changing public contracts.
+
+---
+
+## 6. Concurrency, Cancellation, and Retries
+
+| Configuration Section | Setting | Default |
 | --- | --- | ---: |
-| Concurrency:BusinessService | MaxConcurrentResearchJobs | 4 |
-| Concurrency:BusinessService | MaxParallelAgentsPerJob | 3 |
-| Concurrency:BusinessService | MaxParallelDestinationsPerJob | 4 |
-| Concurrency:DatabaseService | MaxConcurrentOperations | 20 |
-| Concurrency:ExternalGateway | MaxConcurrentOpenAIRequests | 3 |
-| Concurrency:ExternalGateway | MaxConcurrentWebSearchRequests | 5 |
-| Worker | LeaseSeconds / RenewSeconds | 60 / 15 |
-| Worker | JobTimeoutSeconds / PollMilliseconds | 300 / 1000 |
-| Tools | TimeoutSeconds / MaxInvocationsPerJob | 30 / 100 |
-| ProviderPolicy | TimeoutSeconds / MaxRetries / MaxRetryDelaySeconds | 25 / 2 / 10 |
+| `Concurrency:BusinessService` | `MaxConcurrentResearchJobs` | `4` |
+| `Concurrency:BusinessService` | `MaxParallelAgentsPerJob` | `3` |
+| `Concurrency:BusinessService` | `MaxParallelDestinationsPerJob` | `4` |
+| `Concurrency:DatabaseService` | `MaxConcurrentOperations` | `20` |
+| `Concurrency:ExternalGateway` | `MaxConcurrentOpenAIRequests` | `3` |
+| `Concurrency:ExternalGateway` | `MaxConcurrentWebSearchRequests` | `5` |
+| `Worker` | `LeaseSeconds` / `RenewSeconds` | `60` / `15` |
+| `Worker` | `JobTimeoutSeconds` / `PollMilliseconds` | `300` / `1000` |
+| `Tools` | `TimeoutSeconds` / `MaxInvocationsPerJob` | `30` / `100` |
+| `ProviderPolicy` | `TimeoutSeconds` / `MaxRetries` / `MaxRetryDelaySeconds` | `25` / `2` / `10` |
 
-Options are validated at startup; renewal must be less than half the lease. Fixed worker loops are awaited with `Task.WhenAll`. Independent destination branches use `Parallel.ForEachAsync`; tool calls use `SemaphoreSlim`. Dependent stages execute sequentially. Search and OpenAI have independent singleton semaphores. Queue waits share the provider/tool timeout budget. There is no unbounded `Task.Run`, fire-and-forget workflow, or concurrent use of a DbContext.
+- Startup validation requires `RenewSeconds * 2 < LeaseSeconds`, valid ranking weight arrays, and unique two-letter uppercase codes in `Countries:Supported`.
+- Internal HTTP reads and idempotent writes use `SafeRetry` (up to 2 retries with exponential backoff and jitter on connection failures or `502`/`503`/`504`). Job claims are never retried automatically.
+- External Gateway disables the OpenAI SDK's built-in retries and centralizes retry policy: OpenAI retries only explicit `429` responses (honoring `Retry-After` up to `MaxRetryDelaySeconds`), never ambiguous `5xx` generation responses.
+- Concurrency limits are **per container instance**, not fleet-wide quotas.
 
-Cancellation flows from requests, jobs, lease loss, timeouts, and host shutdown. Queued cancellation is immediate in persistent state. Active cancellation stops tool calls within the next heartbeat interval, and a revoked lease prevents result commits immediately.
+---
 
-Internal HTTP reads/idempotent writes retry transient connectivity/502/503/504 failures up to twice with jitter. Claims are not retried because an uncertain successful claim must expire naturally. Provider retries are centralized: the SDK automatic retry policy is disabled. OpenAI retries only explicit 429 rejections; ambiguous generation 5xx responses are not replayed. Search policy supports safe transient retries for future adapters. Retry-After seconds/dates are honored; excessive delays return throttling instead of retrying earlier. The total operation deadline bounds all retries.
+## 7. Security, Observability, and Extension Points
 
-Limits are **per process/container**, not global quotas. Four Business replicas may run sixteen jobs; two External Gateway replicas each permit three OpenAI requests. Leases provide distributed single-job write ownership, not global provider throttling. Introduce centralized provider budgets or partitioned queues before relying on fleet-wide quotas. The initial numbers are configurable defaults, not production capacity claims.
-
-## Security and deployment
-
-Compose creates five containers on `coupletravel-network`. Only Gateway binds host port 8080. Internal Docker DNS names are `business-service`, `database-service`, `external-gateway`, and `postgres`. PostgreSQL uses named persistent storage. API images use multi-stage builds and non-root runtime users; curl is included for health checks.
-
-External Gateway loads local JSON explicitly, then mounted secret files and environment overrides. Model credentials stay there. Configuration is never logged or serialized. Exception responses use sanitized error codes, never raw provider messages. SDK exceptions are normalized before leaving the adapter. Build context ignores all local secrets.
-
-The only implemented search adapter is a mock. Content extraction is deliberately disabled until a provider with explicit content permissions is configured. Adding a provider must preserve site/provider policies, outbound limits and the no-arbitrary-crawling boundary.
-
-This foundation has no user authentication or per-user job authorization yet. Network isolation protects internal routes in the default deployment. For an Internet-facing deployment, add Gateway authentication, enforce job ownership in Business Service, secure service-to-service access, configure TLS at ingress and trusted proxy forwarding, and replace local secrets with deployment secrets. OpenAPI contains DTO schemas, never provider configuration.
-
-## Observability and extension points
-
-JSON logging uses correlation/job scopes. Incoming correlation values are length/character validated; worker calls explicitly attach job/correlation headers. ASP.NET Core/HttpClient instrumentation covers REST request durations, database-service latency, and provider HTTP latency. Custom ActivitySource spans cover workflow, tool and database mutations. OTel-compatible metrics cover active jobs, sampled queue depth, retries and tool duration. IDs are trace/log attributes rather than high-cardinality metric labels.
-
-Use `OTEL_EXPORTER_OTLP_ENDPOINT` for export; a collector is an optional deployment concern. No diagnostics endpoint exposes provider settings.
-
-Future independent worker deployments can host the same worker and ports without changing the durable API. New travel/pricing/search adapters belong in External Gateway. New semantic/ranking agents belong in Business Service. Database and vector features remain in Database Service. New public functions must be explicitly added to the Gateway route allowlist.
-
+- **Containers:** Compose runs five containers on `coupletravel-network`. Multi-stage Dockerfiles run APIs as non-root users. Only Gateway binds host port `8080`.
+- **Secrets & errors:** Provider keys stay inside External Gateway. Database credentials stay inside Database Service. `ApiExceptionHandler` returns sanitized `ProblemDetails` codes with `correlationId` and never leaks raw exception messages or configuration.
+- **Observability:** Structured JSON logs include `CorrelationId` and `JobId`. OpenTelemetry traces and metrics use source/meter `CoupleTravel` and export via `OTEL_EXPORTER_OTLP_ENDPOINT` when configured.
+- **Authentication:** Not yet enabled. Before Internet exposure, add Gateway authentication, Business Service job-ownership checks, service-to-service authentication, and ingress TLS (tracked for Cycle 7).

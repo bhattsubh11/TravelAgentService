@@ -88,12 +88,15 @@ def main():
     if not database:
         raise SystemExit("Set COUPLETRAVEL_SMOKE_POSTGRES to a dedicated PostgreSQL database.")
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    payload = {"destination": "Bali", "budget": 2500, "currency": "USD", "durationDays": 7, "preferences": ["beaches", "quiet", "food"]}
+    payload = {"country": "ID", "destination": "Bali", "budget": 2500, "currency": "USD", "durationDays": 7, "preferences": ["beaches", "quiet", "food"]}
     try:
         for name in ["ExternalGateway", "DatabaseService", "BusinessService", "Gateway"]:
             start(name, database)
         assert request("/internal/v1/jobs/claim", "POST", {})[0] == 404
+        code, countries = request("/api/v1/countries")
+        assert code == 200 and any(c["code"] == "ID" for c in countries), (code, countries)
         assert request("/api/v1/research/jobs", "POST", {"budget": -1})[0] == 400
+        assert request("/api/v1/research/jobs", "POST", {**payload, "country": "ZZ"})[0] == 400
         key = str(uuid.uuid4())
         code, accepted = request("/api/v1/research/jobs", "POST", payload, headers={"Idempotency-Key": key})
         assert code == 202, (code, accepted)
@@ -124,7 +127,7 @@ def main():
         assert request(cancelled["statusUrl"])[1]["status"] == "Cancelled"
         assert request(cancelled["resultsUrl"])[0] == 409
         code, spec = request("/api/v1/openapi.json")
-        assert code == 200 and "/api/v1/research/jobs" in spec["paths"]
+        assert code == 200 and "/api/v1/research/jobs" in spec["paths"] and "/api/v1/countries" in spec["paths"]
         docs = ROOT / "docs"
         docs.mkdir(exist_ok=True)
         (docs / "openapi.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")

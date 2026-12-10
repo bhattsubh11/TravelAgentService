@@ -39,7 +39,7 @@ public sealed class HarnessTests
     {
         var tool = new SearchTool();
         var agent = new MockResearchAgent(Harness(tool), Options.Create(new BusinessConcurrency { MaxParallelDestinationsPerJob = 4 }));
-        var request = new ResearchRequest { Destination = "Bali", Budget = 2000, DurationDays = 5, Preferences = ["beach"] };
+        var request = new ResearchRequest { Country = "ID", Destination = "Bali", Budget = 2000, DurationDays = 5, Preferences = ["beach"] };
         var batch = await agent.CollectAsync(request, await agent.DiscoverAsync(request, default), default);
         Assert.Equal(4, batch.Candidates.Count);
         Assert.Equal(2, tool.Peak);

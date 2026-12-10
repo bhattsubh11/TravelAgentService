@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 # Run after docker compose up --build -d. Uses only the public Gateway.
 $base = 'http://localhost:8080'
-$body = @{ destination='Bali'; budget=2500; currency='USD'; durationDays=7; preferences=@('beaches','quiet') } | ConvertTo-Json
+$body = @{ country='ID'; destination='Bali'; budget=2500; currency='USD'; durationDays=7; preferences=@('beaches','quiet') } | ConvertTo-Json
 $job = Invoke-RestMethod "$base/api/v1/research/jobs" -Method Post -ContentType 'application/json' -Body $body
 $deadline = (Get-Date).AddSeconds(60)
 do {

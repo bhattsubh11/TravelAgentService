@@ -8,7 +8,9 @@ Idempotency-Key: 8f1bc788-95aa-4cf7-a53b-5af3c012e9de
 X-Correlation-ID: example-request
 
 {
+  "country": "ID",
   "destination": "Bali",
+  "departureDate": "2027-03-15",
   "budget": 2500,
   "currency": "USD",
   "durationDays": 7,
@@ -24,6 +26,9 @@ GET {{baseUrl}}/api/v1/research/jobs/{{jobId}}/results
 ### Cancel (204 or 409 if already terminal)
 POST {{baseUrl}}/api/v1/research/jobs/{{jobId}}/cancel
 
+### Supported countries (for the country picker)
+GET {{baseUrl}}/api/v1/countries
+
 ### Public OpenAPI
 GET {{baseUrl}}/api/v1/openapi.json
 
@@ -33,8 +38,8 @@ GET {{baseUrl}}/api/v1/openapi.json
 #   "destinations": [{
 #     "rank": 1, "name": "Ubud", "estimatedCost": 1625, "currency": "USD",
 #     "score": 88.5,
-#     "components": {"budget":1,"romance":0.95,"preferences":0.9,"convenience":0.7,"confidence":0.5},
-#     "explanation": "Mock policy score 88.50/100. Components use the configured weights; estimates are synthetic.",
+#     "components": {"budget":1,"romance":0.95,"preferences":0.9,"convenience":0.7,"confidence":0.5,"season":0.9},
+#     "explanation": {"summary": "Mock policy score 88.50/100 for Ubud, ...", "highlights": ["Budget fit 100/100", "..."], "limitations": "Mock data: ... synthetic fixtures ..."},
 #     "evidence": [], "isMock": true
 #   }],
 #   "warnings": ["MOCK DATA: synthetic fixtures; no travel prices or citations have been verified."],

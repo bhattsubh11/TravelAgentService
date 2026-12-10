@@ -39,7 +39,15 @@ public sealed class ApiTests
         var bad = await client.PostAsJsonAsync("/api/v1/research/jobs", new { destination = "Bali", budget = -1, durationDays = 0, preferences = new[] { "" } });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
         Assert.Equal(0, db.Created);
-        var valid = new ResearchRequest { Destination = "Bali", Budget = 2000, DurationDays = 7, Preferences = ["beaches"] };
+        var unsupported = await client.PostAsJsonAsync("/api/v1/research/jobs", new ResearchRequest { Country = "ZZ", Budget = 2000, DurationDays = 7, Preferences = ["beaches"] });
+        Assert.Equal(HttpStatusCode.BadRequest, unsupported.StatusCode);
+        Assert.Contains("Country not supported", await unsupported.Content.ReadAsStringAsync());
+        var past = await client.PostAsJsonAsync("/api/v1/research/jobs", new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, DepartureDate = new(2020, 1, 1), Preferences = ["beaches"] });
+        Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
+        Assert.Equal(0, db.Created);
+        var valid = new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, DepartureDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), Preferences = ["beaches"] };
+        Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/v1/research/jobs", valid with { Destination = "Bali" })).StatusCode);
+        db.Created = 0;
         var accepted = await client.PostAsJsonAsync("/api/v1/research/jobs", valid);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         Assert.NotNull(accepted.Headers.Location);
@@ -49,7 +57,18 @@ public sealed class ApiTests
         Assert.Contains("correlationId", await missing.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync($"/api/v1/research/jobs/{Guid.NewGuid()}/results")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/v1/research/jobs/{Guid.NewGuid()}/cancel", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/openapi/v1.json")).StatusCode);
+        var openApiResponse = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
+        var openApiText = await openApiResponse.Content.ReadAsStringAsync();
+        Assert.Contains("/api/v1/countries", openApiText);
+        if (Environment.GetEnvironmentVariable("EXPORT_OPENAPI_PATH") is { Length: > 0 } exportPath)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(openApiText);
+            var formatted = System.Text.Json.JsonSerializer.Serialize(doc.RootElement, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(exportPath, formatted);
+        }
+        var countries = await client.GetFromJsonAsync<CountryInfo[]>("/api/v1/countries");
+        Assert.Contains(countries!, c => c.Code == "ID" && c.Name == "Indonesia");
     }
 }
 

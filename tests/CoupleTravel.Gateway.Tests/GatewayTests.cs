@@ -27,6 +27,7 @@ public sealed class GatewayTests
             await context.Response.WriteAsJsonAsync(new { jobId = "fixture" });
         });
         downstream.MapGet("/api/v1/research/jobs/missing", () => Results.Problem(statusCode: 404, title: "job_not_found"));
+        downstream.MapGet("/api/v1/countries", () => Results.Json(new[] { new { code = "ID", name = "Indonesia" } }));
         downstream.MapGet("/openapi/v1.json", () => Results.Json(new { openapi = "3.1.0" }));
         await downstream.StartAsync();
         var address = downstream.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
@@ -40,6 +41,7 @@ public sealed class GatewayTests
         Assert.Contains("fixture", await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/research/jobs/missing")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/internal/v1/jobs/claim", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/countries")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/openapi.json")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
         await downstream.StopAsync();

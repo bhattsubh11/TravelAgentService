@@ -6,17 +6,17 @@ namespace CoupleTravel.BusinessService.Agents.Ranking;
 public sealed class RankingOptions
 {
     public double[] SourceWeights { get; set; } = [.4, .2, .2, .1, .1];
-    public double[] DestinationWeights { get; set; } = [.3, .3, .2, .1, .1];
-    public static bool Valid(double[] weights) => weights.Length == 5 && weights.All(w => double.IsFinite(w) && w >= 0) && Math.Abs(weights.Sum() - 1) < .000001;
+    public double[] DestinationWeights { get; set; } = [.25, .25, .2, .1, .1, .1]; // budget, romance, preferences, season, convenience, confidence
+    public static bool Valid(double[] weights, int count) => weights.Length == count && weights.All(w => double.IsFinite(w) && w >= 0) && Math.Abs(weights.Sum() - 1) < .000001;
 }
 public sealed class DestinationRankingService(IOptions<RankingOptions> options) : IDestinationRankingService
 {
     public double SourceScore(SourceScores s) => Weighted([s.Preference, s.Quality, s.Credibility, s.Freshness, s.Budget], options.Value.SourceWeights);
-    public double DestinationScore(DestinationScores s) => Weighted([s.Budget, s.Romance, s.Preferences, s.Convenience, s.Confidence], options.Value.DestinationWeights);
+    public double DestinationScore(DestinationScores s) => Weighted([s.Budget, s.Romance, s.Preferences, s.Season, s.Convenience, s.Confidence], options.Value.DestinationWeights);
     public static double Weighted(double[] values, double[] weights)
     {
-        if (values.Length != 5 || !RankingOptions.Valid(weights) || values.Any(v => !double.IsFinite(v)))
-            throw new ArgumentException("Five finite components and normalized nonnegative weights are required.");
+        if (values.Length != weights.Length || !RankingOptions.Valid(weights, values.Length) || values.Any(v => !double.IsFinite(v)))
+            throw new ArgumentException("Finite components and matching normalized nonnegative weights are required.");
         return Math.Round(values.Zip(weights, (v, w) => Math.Clamp(v, 0, 1) * w).Sum() * 100, 4);
     }
 }
@@ -34,10 +34,18 @@ public sealed class MockRankingAgent(IDestinationRankingService ranking) : IRank
             .Select(c => (Candidate: c, Score: ranking.DestinationScore(c.Scores)))
             .OrderByDescending(x => x.Score).ThenBy(x => x.Candidate.Name, StringComparer.Ordinal)
             .Select((x, i) => new RankedDestination(i + 1, x.Candidate.Name, x.Candidate.EstimatedCost, x.Candidate.Currency,
-                x.Score, x.Candidate.Scores,
-                $"Mock policy score {x.Score:F2}/100. Components use the configured budget, romance, preferences, convenience and confidence weights; estimates are synthetic.",
+                x.Score, x.Candidate.Scores, Explain(x.Candidate, x.Score),
                 x.Candidate.EvidenceIds.Where(sources.ContainsKey).Select(id => sources[id]).OrderByDescending(s => s.RelevanceScore).ToList(), x.Candidate.IsMock)).ToList();
         return new(jobId, ranked, batch.Warnings, true);
+    }
+    private static Explanation Explain(CandidateDestination c, double score)
+    {
+        var s = c.Scores;
+        static string Pct(double v) => $"{Math.Clamp(v, 0, 1) * 100:F0}/100";
+        return new($"Mock policy score {score:F2}/100 for {c.Name}, from the configured budget, romance, preferences, season, convenience and confidence weights.",
+            [$"Budget fit {Pct(s.Budget)}", $"Romantic suitability {Pct(s.Romance)}", $"Activities and preferences {Pct(s.Preferences)}",
+             $"Season {Pct(s.Season)}", $"Travel convenience {Pct(s.Convenience)}", $"Evidence confidence {Pct(s.Confidence)}"],
+            "Mock data: costs, scores, season and example.com sources are synthetic fixtures and are not verified travel advice.");
     }
 }
 

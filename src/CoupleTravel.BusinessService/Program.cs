@@ -5,6 +5,7 @@ using CoupleTravel.BusinessService.Agents.Orchestration;
 using CoupleTravel.BusinessService.Agents.Ranking;
 using CoupleTravel.BusinessService.Agents.Research;
 using CoupleTravel.BusinessService.Services;
+using CoupleTravel.BusinessService.Operations;
 var builder = WebApplication.CreateBuilder(args).AddServiceDefaults();
 builder.Services.AddOptions<BusinessConcurrency>().BindConfiguration("Concurrency:BusinessService").ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<WorkerOptions>().BindConfiguration("Worker").ValidateDataAnnotations()
@@ -15,7 +16,11 @@ builder.Services.AddOptions<RankingOptions>().Configure(o =>
     o.SourceWeights = builder.Configuration.GetSection("Ranking:SourceWeights").Get<double[]>() ?? o.SourceWeights;
     o.DestinationWeights = builder.Configuration.GetSection("Ranking:DestinationWeights").Get<double[]>() ?? o.DestinationWeights;
 })
-    .Validate(o => RankingOptions.Valid(o.SourceWeights) && RankingOptions.Valid(o.DestinationWeights), "Ranking weights must sum to one.").ValidateOnStart();
+    .Validate(o => RankingOptions.Valid(o.SourceWeights, 5) && RankingOptions.Valid(o.DestinationWeights, 6), "Ranking weights must sum to one.").ValidateOnStart();
+builder.Services.AddOptions<CountryOptions>().BindConfiguration("Countries")
+    .Validate(o => o.Supported.Count > 0 && o.Supported.All(c => c.Code.Length == 2 && c.Code == c.Code.ToUpperInvariant() && !string.IsNullOrWhiteSpace(c.Name))
+        && o.Supported.Select(c => c.Code).Distinct().Count() == o.Supported.Count, "Countries:Supported must list unique two-letter uppercase codes with names.").ValidateOnStart();
+builder.Services.AddOperations();
 builder.Services.AddTransient<JobCorrelationHandler>();
 builder.Services.AddHttpClient<IDatabaseServiceClient, DatabaseServiceClient>(c =>
 {

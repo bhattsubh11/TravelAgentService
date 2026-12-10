@@ -1,12 +1,39 @@
-# CoupleTravel AI backend
+# CoupleTravel AI Middle Tier
 
-A .NET 10 backend with four independently deployable ASP.NET Core services. Research runs asynchronously, persists in PostgreSQL, and recovers through database-coordinated leases.
+Purpose: setup, configuration, API reference, build, and test guide for the CoupleTravel AI middle tier.
+Style: ASD-STE100 (Simplified Technical English).
 
-The default workflow uses **mock research, mock source evidence, and mock destination estimates**. Every result is marked `isMock: true`. Example.com links identify synthetic test fixtures, not travel citations. The official OpenAI adapter is implemented separately and can be enabled for the internal generation endpoint. A real web search provider, semantic research agents, pricing providers, and vector indexing are future extensions.
+## Document Map
 
-## Start with Docker Compose
+| Document | Purpose |
+| --- | --- |
+| [`README.md`](README.md) | Setup, configuration, API usage, build, and test commands (this file). |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the four middle-tier services. |
+| [`VALIDATION.md`](VALIDATION.md) | Verification results and environment limits. |
+| [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
+| [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
+| [`docs/PROJECT_MEMORY.md`](docs/PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status. |
+| [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) | Completed Cycle 0 record and step-by-step plan for Cycles 1 to 6. |
 
-Requires .NET 10 SDK for development and Docker Compose v2 for containers. From this repository:
+## Overview
+
+CoupleTravel AI is a .NET 10 middle tier with four independently deployable ASP.NET Core services:
+- **Gateway** (`CoupleTravel.Gateway`)
+- **Business Service** (`CoupleTravel.BusinessService`)
+- **Database Service** (`CoupleTravel.DatabaseService`)
+- **External Gateway** (`CoupleTravel.ExternalGateway`)
+
+Research jobs run asynchronously. PostgreSQL stores all job state, evidence, and rankings. Database leases and fencing tokens recover abandoned jobs after a worker crash.
+
+The default workflow uses **mock research, mock source evidence, mock season scores, and mock cost estimates**. Every mock result sets `isMock: true`. Links to `example.com` are synthetic test fixtures, not verified travel citations. The official OpenAI adapter is implemented in External Gateway for the internal generation route. Live web search, LLM-driven research agents, live pricing, image agents, and vector search are future extensions.
+
+---
+
+## 1. Start with Docker Compose
+
+Prerequisites: .NET 10 SDK (for local development) and Docker Compose v2 (for containers).
+
+Run these commands from the repository root:
 
 ```powershell
 Copy-Item .env.example .env
@@ -18,18 +45,26 @@ Invoke-RestMethod http://localhost:8080/health
 ./scripts/compose-smoke.ps1
 ```
 
-Only Gateway publishes a host port: **http://localhost:8080**. Database Service applies the included EF Core migration at startup, and its health check verifies database connectivity. Compose waits for healthy dependencies. PostgreSQL persists in the `postgres-data` named volume.
+Key container behaviors:
+- Only the Gateway publishes a host port: **`http://localhost:8080`**.
+- Database Service applies the EF Core migration at startup and checks database connectivity in its `/health` endpoint.
+- Compose waits until dependencies report healthy.
+- PostgreSQL stores data in the `postgres-data` named volume.
+
+To follow logs or stop containers:
 
 ```powershell
 docker compose logs -f business-service
 docker compose down
 ```
 
-`down` preserves the database volume. Each API has its own Dockerfile, configuration, DI registrations, health endpoint, OpenAPI endpoint, and test project. Build an individual container with `docker build -f docker/business.Dockerfile .`, for example.
+`docker compose down` keeps the `postgres-data` volume. Each service has its own Dockerfile (`docker/*.Dockerfile`), configuration, dependency injection setup, `/health` route, OpenAPI route, and test project. For example, build one image with `docker build -f docker/business.Dockerfile .`.
 
-## Configure OpenAI with JSON
+---
 
-Edit the ignored **config/appsettings.ExternalGateway.local.json**:
+## 2. Configure OpenAI
+
+Edit the Git-ignored file **`config/appsettings.ExternalGateway.local.json`**:
 
 ```json
 {
@@ -41,32 +76,49 @@ Edit the ignored **config/appsettings.ExternalGateway.local.json**:
 }
 ```
 
-Restart External Gateway after configuration changes. Compose mounts this file read-only at `/app/config/appsettings.ExternalGateway.local.json`. The application explicitly loads it, validates credentials/model when `Mode=OpenAI`, and never returns configuration values from its APIs. The key file and `.env` are excluded from Git and Docker build contexts. Leave `Mode=Mock` to make no paid calls.
+Restart External Gateway after you change configuration. Compose mounts this file read-only at `/app/config/appsettings.ExternalGateway.local.json`. External Gateway validates the API key and model at startup when `Mode=OpenAI`, and never exposes configuration values in logs or HTTP responses. Leave `Mode=Mock` to make zero paid API calls.
 
-Configuration precedence, lowest to highest: standard appsettings files, local provider JSON, Docker secret files, environment variables. `ExternalConfigPath` selects another file. For production use `OpenAI__Mode`, `OpenAI__ApiKey`, `OpenAI__Model`, or mount files named `OpenAI__ApiKey` and `OpenAI__Model` under `/run/secrets` (the double underscore maps to a configuration colon). Database Service also supports `ConnectionStrings__Travel` as a mounted secret; remove the Compose environment connection string when replacing it with a secret.
+Configuration precedence (lowest to highest):
+1. Standard `appsettings.json` files
+2. Local provider JSON (`ExternalConfigPath`)
+3. Mounted Docker secret files under `/run/secrets` (for example `OpenAI__ApiKey`, `OpenAI__Model`, or `ConnectionStrings__Travel` in Database Service)
+4. Environment variables (`OpenAI__Mode`, `OpenAI__ApiKey`, `OpenAI__Model`)
 
-Enabling OpenAI does **not** turn the mock research workflow into live research: that workflow calls the mock web search endpoint. Only internal calls to `POST /internal/v1/llm/generate` use the configured LLM. Internal endpoints have no public Gateway routes.
+Note: setting `Mode=OpenAI` enables live calls only on the internal route `POST /internal/v1/llm/generate`. The default research workflow still uses the mock research agent and mock web search provider. Internal routes are never exposed through the Gateway.
 
-## Public API and frontend
+---
 
-Set the existing React application's environment to:
+## 3. Public API and UI Integration
+
+Set the React UI (`C:\ProjectsETF\TravelAgent\TravelAgent`) environment variable to:
 
 ```dotenv
 VITE_API_BASE_URL=http://localhost:8080
 ```
 
-All frontend requests go to Gateway. The default CORS origin is `http://localhost:5173`; configure `Cors:AllowedOrigins` in Gateway for other origins. No frontend code is included or modified. No frontend repository was available inside this backend workspace, so compatibility is specified through the contracts and OpenAPI rather than claimed as a verified UI integration.
+Send all UI requests to the Gateway. The default allowed CORS origin is `http://localhost:5173` (configure `Cors:AllowedOrigins` in Gateway to add other origins). See [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) and [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) for the UI integration cycles.
 
-| Method | Path | Behavior |
-| --- | --- | --- |
-| POST | /api/v1/research/jobs | Validate input, persist job, return 202 |
-| GET | /api/v1/research/jobs/{jobId} | Job, status, attempt, stage history |
-| GET | /api/v1/research/jobs/{jobId}/results | Ranked results; 409 until completed |
-| POST | /api/v1/research/jobs/{jobId}/cancel | 204; terminal cancellation revokes the lease |
-| GET | /api/v1/openapi.json | Business API definition through Gateway |
-| GET | /health | Gateway health |
+### 3.1 Public Operations and Routes
 
-Create a job; budget is the total trip budget for the couple, expressed in the supplied three-letter currency code. Duration is in days.
+| Operation | Method | Path | Behavior |
+| --- | --- | --- | --- |
+| `ListCountries` | `GET` | `/api/v1/countries` | Return supported countries (`[{ code, name }]`). |
+| `StartResearch` | `POST` | `/api/v1/research/jobs` | Validate input, save a `Queued` job, and return `202`. |
+| `GetJobStatus` | `GET` | `/api/v1/research/jobs/{jobId}` | Return job status, request, attempt count, and stage history. |
+| `GetResults` | `GET` | `/api/v1/research/jobs/{jobId}/results` | Return ranked results (`200`), or `409` until completed. |
+| `CancelResearch` | `POST` | `/api/v1/research/jobs/{jobId}/cancel` | Return `204`; revoke any active worker lease. |
+| OpenAPI | `GET` | `/api/v1/openapi.json` | Return the public Business Service OpenAPI 3.1 document. |
+| `CheckHealth` | `GET` | `/health` | Return Gateway health. |
+
+### 3.2 Create a Research Job
+
+- `country`: required two-letter uppercase code (`ID`, `TH`, `VN`, `JP`, `SG` by default). Unsupported codes return `400` (`"Country not supported."`).
+- `destination`: optional place or region (`2..120` characters). Omit it to research the whole country.
+- `budget`: total trip budget for the couple in the three-letter ISO 4217 `currency`.
+- `durationDays`: trip length in days (`1..90`).
+- `departureDate`: optional date (`YYYY-MM-DD`, must not be in the past). Used for the `season` ranking component.
+- `origin`: optional departure city (`<= 120` characters).
+- `preferences`: `1..20` non-empty strings (`<= 100` characters each).
 
 ```http
 POST http://localhost:8080/api/v1/research/jobs
@@ -75,16 +127,18 @@ Idempotency-Key: 8f1bc788-95aa-4cf7-a53b-5af3c012e9de
 X-Correlation-ID: my-travel-request
 
 {
+  "country": "ID",
   "destination": "Bali",
   "budget": 2500,
   "currency": "USD",
   "durationDays": 7,
+  "departureDate": "2027-03-15",
   "origin": "Kolkata",
   "preferences": ["beaches", "quiet", "food"]
 }
 ```
 
-Example 202 body:
+Example `202 Accepted` response:
 
 ```json
 {
@@ -95,38 +149,48 @@ Example 202 body:
 }
 ```
 
-Poll the returned status URL at roughly one-second intervals with backoff on 429. Statuses are strings:
-`Queued → PreparingResearch → DiscoveringDestinations → CollectingSources → EvaluatingSources → RankingDestinations → Completed`.
-`Failed` and `Cancelled` are terminal. Never interpret a 409 results response as completed work.
+### 3.3 Poll Status, Read Results, and Handle Errors
 
-Results contain `jobId`, `destinations`, `warnings`, and `isMock`. Each destination includes rank, name, estimated cost, currency, score from 0–100, normalized score components, explanation, and supporting evidence. A compact result example is in [docs/examples.http](docs/examples.http); the complete schema is [docs/openapi.json](docs/openapi.json).
+- Poll `statusUrl` every `1` second. Use exponential backoff on `429` or network errors.
+- Normal status order:
+  `Queued → PreparingResearch → DiscoveringDestinations → CollectingSources → EvaluatingSources → RankingDestinations → Completed`.
+- Final states are `Completed`, `Failed`, and `Cancelled`.
+- A `409` on `resultsUrl` means the job is not complete yet. Do not treat `409` on `resultsUrl` as a completed job or fatal crash.
+- Results return `jobId`, `destinations`, `warnings`, and `isMock`. Each ranked destination contains `rank`, `name`, `estimatedCost`, `currency`, `score` (`0..100`), six normalized `components` (`budget`, `romance`, `preferences`, `season`, `convenience`, `confidence`), structured `explanation` (`summary`, `highlights`, `limitations`), `evidence`, and `isMock`. See [`docs/examples.http`](docs/examples.http) and [`docs/openapi.json`](docs/openapi.json).
+- Send the same UUID `Idempotency-Key` when retrying creation: identical payloads return the existing job; a different payload with the same key returns `409`.
+- Missing jobs return `404 ProblemDetails`. Validation errors return `400 ValidationProblemDetails`. Cancelling an active or queued job (or repeating cancellation) returns `204`. Cancelling an already `Completed` or `Failed` job returns `409`.
 
-Send the same optional UUID `Idempotency-Key` when retrying creation: identical payloads return the same job; reusing the key with another payload returns 409. Without this header, every creation is a new job. Missing jobs return 404; malformed requests return 400 ProblemDetails; conflicts return 409 ProblemDetails. Successful cancellations return 204, including repeated cancellations. Cancelling an already completed/failed job returns 409. A valid `X-Correlation-ID` is preserved; invalid IDs are replaced.
+### 3.4 Generate TypeScript Types
 
-Generate TypeScript types using a project-pinned version of `openapi-typescript`:
+Generate UI TypeScript types from the checked-in or live OpenAPI file:
 
 ```shell
-npx openapi-typescript http://localhost:8080/api/v1/openapi.json -o src/api/coupletravel.d.ts
+npx openapi-typescript http://localhost:8080/api/v1/openapi.json -o src/infrastructure/api/schema.d.ts
 ```
 
-`PublicApiBaseUrl` in Business Service controls the OpenAPI server URL (default `http://localhost:8080`). The checked-in specification is exported from the running service by the local smoke test.
+`PublicApiBaseUrl` in Business Service sets the OpenAPI server URL (default `http://localhost:8080`).
 
-## Build and test
+---
+
+## 4. Build and Test
 
 ```powershell
 dotnet tool restore
-dotnet build
-dotnet test
+dotnet restore CoupleTravel.sln
+dotnet build CoupleTravel.sln --no-restore
+dotnet test CoupleTravel.sln --no-build
 ```
 
-Normal tests use mock provider transports and never require a real OpenAI request. PostgreSQL integration tests are explicitly skipped without a dedicated test database. They **truncate research tables in that database**, so use a disposable database:
+Standard unit tests use mock provider transports and make zero paid OpenAI calls.
+
+PostgreSQL integration tests skip automatically when `COUPLETRAVEL_TEST_POSTGRES` is not set. **Warning:** PostgreSQL integration tests truncate research tables. Always use a dedicated disposable database:
 
 ```powershell
 $env:COUPLETRAVEL_TEST_POSTGRES='Host=localhost;Port=5432;Database=coupletravel_tests;Username=coupletravel;Password=YOUR_TEST_PASSWORD'
 dotnet test --logger trx --results-directory artifacts/test-results
 ```
 
-Run a full HTTP smoke test with Python 3 and a different, dedicated database:
+Run the four-process HTTP smoke test with Python 3 and a separate disposable database:
 
 ```powershell
 dotnet build
@@ -134,9 +198,9 @@ $env:COUPLETRAVEL_SMOKE_POSTGRES='Host=localhost;Port=5432;Database=coupletravel
 python scripts/smoke.py
 ```
 
-The smoke runner starts the four real service processes on loopback ports 18080–18083, forces mock providers, checks the public API and internal-route isolation, restarts Database Service, kills/replaces Business Service during a job, verifies lease recovery and cancellation, then stops all four processes. Logs and sample results go under ignored `artifacts/smoke/`; the public OpenAPI definition is refreshed under `docs/`.
+`scripts/smoke.py` starts all four built services on loopback ports `18080..18083`, forces mock providers, tests internal-route isolation, checks `/api/v1/countries`, validates requests and idempotency, runs a job to `Completed`, restarts Database Service, kills and replaces Business Service mid-job to verify lease recovery on attempt 2, verifies cancellation, and exports `docs/openapi.json`.
 
-Optional paid provider smoke test (explicit opt-in only):
+Optional paid OpenAI smoke test (opt-in only):
 
 ```powershell
 $env:COUPLETRAVEL_LIVE_PROVIDER='1'
@@ -146,35 +210,34 @@ dotnet test tests/CoupleTravel.ExternalGateway.Tests --filter Category=LiveProvi
 Remove-Item Env:COUPLETRAVEL_LIVE_PROVIDER, Env:OpenAI__ApiKey, Env:OpenAI__Model
 ```
 
-See [VALIDATION.md](VALIDATION.md) for actual verification outcomes and environment limitations.
+---
 
-## Run without Docker
+## 5. Run Without Docker
 
-Supply PostgreSQL separately. Start each API in a separate terminal using `dotnet run --project src/CoupleTravel.SERVICE -- --urls http://localhost:PORT`. Set these environment variables for the corresponding process:
+Provide a running PostgreSQL instance. Start each service in its own terminal with `dotnet run --project src/CoupleTravel.<Service> -- --urls http://localhost:<PORT>`:
 
-| Service | Port | Overrides |
-| --- | --- | --- |
-| ExternalGateway | 8083 | Optional `ExternalConfigPath`; defaults to repository JSON |
-| DatabaseService | 8082 | `ConnectionStrings__Travel` |
-| BusinessService | 8081 | `Services__Database=http://localhost:8082/`, `Services__External=http://localhost:8083/` |
-| Gateway | 8080 | `ReverseProxy__Clusters__business__Destinations__primary__Address=http://localhost:8081/` |
+| Service | Port | Required Environment Overrides |
+| --- | ---: | --- |
+| `ExternalGateway` | `8083` | Optional `ExternalConfigPath` (defaults to repository local JSON). |
+| `DatabaseService` | `8082` | `ConnectionStrings__Travel` |
+| `BusinessService` | `8081` | `Services__Database=http://localhost:8082/`, `Services__External=http://localhost:8083/` |
+| `Gateway` | `8080` | `ReverseProxy__Clusters__business__Destinations__primary__Address=http://localhost:8081/` |
 
-For migrations outside application startup:
+To apply EF Core migrations outside service startup:
 
 ```powershell
 $env:COUPLETRAVEL_MIGRATIONS_CONNECTION='YOUR_DATABASE_CONNECTION_STRING'
 dotnet ef database update --project src/CoupleTravel.DatabaseService
 ```
 
-Disable `Database:ApplyMigrations` when migrations are applied by a deployment step. Other services never receive database credentials or execute EF operations.
+Set `Database__ApplyMigrations=false` when a separate deployment step runs migrations.
 
-## Observability and operating limits
+---
 
-All services emit structured JSON logs, propagate correlation IDs, and instrument ASP.NET Core and outbound HTTP. Workflow, tool, and database mutation spans use the `CoupleTravel` ActivitySource. Job IDs are propagated with internal calls. Set `OTEL_EXPORTER_OTLP_ENDPOINT` to enable OTLP export to your collector; none is required for local startup.
+## 6. Observability and Operating Limits
 
-Custom metrics include active jobs, queued jobs, tool duration, and retries. Standard HTTP metrics cover database-service request and external request duration. Queue depth is sampled by idle worker slots; under full saturation the last sample remains until a slot polls again.
-
-The initial limits are per container: four jobs, four destination branches per job, three active tools per job, twenty internal database operations, three OpenAI calls, and five searches. Configuration sections and distributed implications are described in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-Gateway currently allows 60 research/OpenAPI requests per client IP per minute, with no waiting queue. Downstream activity timeout is configured in YARP. Authentication is an extension point: this foundation is intended for local/private deployment; add authentication, job ownership authorization, and ingress protection before public use. CORS alone does not authorize users.
-
+- All services write structured JSON logs, validate and forward `X-Correlation-ID`, and propagate `X-Job-ID` on internal worker requests.
+- OpenTelemetry instruments ASP.NET Core, `HttpClient`, and the `CoupleTravel` `ActivitySource` / `Meter` (active jobs, sampled queue depth, tool duration, and internal retries). Set `OTEL_EXPORTER_OTLP_ENDPOINT` to export telemetry.
+- Default per-container concurrency limits: `4` active jobs, `4` parallel destination branches per job, `3` concurrent tool calls per job, `20` concurrent Database Service operations, `3` concurrent OpenAI requests, and `5` concurrent web searches.
+- Gateway rate limit: `60` public requests per client IP per minute with zero queue.
+- Authentication is deferred for local/private deployments and tracked in [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) for Cycle 7.

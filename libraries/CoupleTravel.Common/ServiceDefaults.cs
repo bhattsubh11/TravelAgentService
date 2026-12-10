@@ -64,12 +64,34 @@ public static class ServiceDefaults
         builder.Services.AddTransient<CorrelationHandler>();
         builder.Services.AddControllers().AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
-        builder.Services.AddOpenApi(o => o.AddDocumentTransformer((document, context, ct) =>
+        builder.Services.AddOpenApi(o =>
         {
-            if (builder.Configuration["PublicApiBaseUrl"] is { Length: > 0 } publicUrl)
-                document.Servers = [new() { Url = publicUrl }];
-            return Task.CompletedTask;
-        }));
+            o.AddDocumentTransformer((document, context, ct) =>
+            {
+                if (builder.Configuration["PublicApiBaseUrl"] is { Length: > 0 } publicUrl)
+                    document.Servers = [new() { Url = publicUrl }];
+                return Task.CompletedTask;
+            });
+            o.AddSchemaTransformer((schema, context, ct) =>
+            {
+                if (context.JsonTypeInfo.Type == typeof(CoupleTravel.Contracts.Explanation))
+                {
+                    schema.Type = Microsoft.OpenApi.JsonSchemaType.Object;
+                    schema.Required = new HashSet<string> { "summary", "highlights", "limitations" };
+                    schema.Properties = new Dictionary<string, Microsoft.OpenApi.IOpenApiSchema>
+                    {
+                        ["summary"] = new Microsoft.OpenApi.OpenApiSchema { Type = Microsoft.OpenApi.JsonSchemaType.String },
+                        ["highlights"] = new Microsoft.OpenApi.OpenApiSchema
+                        {
+                            Type = Microsoft.OpenApi.JsonSchemaType.Array,
+                            Items = new Microsoft.OpenApi.OpenApiSchema { Type = Microsoft.OpenApi.JsonSchemaType.String }
+                        },
+                        ["limitations"] = new Microsoft.OpenApi.OpenApiSchema { Type = Microsoft.OpenApi.JsonSchemaType.String }
+                    };
+                }
+                return Task.CompletedTask;
+            });
+        });
         builder.Services.AddHealthChecks();
         var otel = builder.Services.AddOpenTelemetry().ConfigureResource(r => r.AddService(builder.Environment.ApplicationName))
             .WithTracing(t => t.AddSource(Telemetry.Name).AddAspNetCoreInstrumentation().AddHttpClientInstrumentation())

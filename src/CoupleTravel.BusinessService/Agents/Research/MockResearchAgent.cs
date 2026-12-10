@@ -10,12 +10,25 @@ namespace CoupleTravel.BusinessService.Agents.Research;
 // Explicit fixture agent. Scores and costs are simulated and never presented as verified travel advice.
 public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<BusinessConcurrency> options) : IResearchAgent
 {
+    // Fixture candidates used when the request names only a country.
+    private static readonly Dictionary<string, string[]> CountryFixtures = new()
+    {
+        ["ID"] = ["Ubud", "Uluwatu", "Nusa Penida", "Gili Air"],
+        ["TH"] = ["Krabi", "Koh Samui", "Chiang Mai", "Phuket"],
+        ["VN"] = ["Da Nang", "Hoi An", "Da Lat", "Phu Quoc"],
+        ["JP"] = ["Kyoto", "Tokyo", "Hokkaido", "Okinawa"],
+        ["SG"] = ["Marina Bay", "Sentosa", "Clarke Quay"]
+    };
     public Task<IReadOnlyList<string>> DiscoverAsync(ResearchRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        IReadOnlyList<string> names = request.Destination.Contains("bali", StringComparison.OrdinalIgnoreCase)
-            ? ["Ubud", "Uluwatu", "Nusa Dua", "Sidemen"]
-            : [request.Destination + " coastal retreat", request.Destination + " countryside", request.Destination + " city escape"];
+        IReadOnlyList<string> names;
+        if (string.IsNullOrWhiteSpace(request.Destination))
+            names = CountryFixtures.TryGetValue(request.Country, out var fixtures) ? fixtures : [request.Country + " coastal retreat", request.Country + " countryside", request.Country + " city escape"];
+        else if (request.Destination.Contains("bali", StringComparison.OrdinalIgnoreCase))
+            names = ["Ubud", "Uluwatu", "Nusa Dua", "Sidemen"];
+        else
+            names = [request.Destination + " coastal retreat", request.Destination + " countryside", request.Destination + " city escape"];
         return Task.FromResult(names);
     }
     public async Task<ResearchBatch> CollectAsync(ResearchRequest request, IReadOnlyList<string> destinations, CancellationToken ct)
@@ -44,7 +57,7 @@ public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<BusinessC
                     foreach (var source in evidence) sources.Add(source);
                     var cost = Math.Round(request.Budget * (.65m + .1m * item.index), 2);
                     candidates.Add(new(item.name, cost, request.Currency,
-                        new(Math.Clamp((double)(request.Budget / Math.Max(cost, 1m)), 0, 1), .95 - .06 * item.index, .9 - .05 * item.index, .7, .5),
+                        new(Math.Clamp((double)(request.Budget / Math.Max(cost, 1m)), 0, 1), .95 - .06 * item.index, .9 - .05 * item.index, .7, .5, SeasonTable.Score(request.Country, request.DepartureDate)),
                         evidence.Select(s => s.Id).ToArray(), true));
                 }
                 catch (Exception e) when (e is ToolFailureException or CoupleTravel.Common.ApiException or HttpRequestException)

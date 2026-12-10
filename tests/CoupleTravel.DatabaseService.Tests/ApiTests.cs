@@ -20,7 +20,7 @@ public sealed class ApiTests
             })));
         using var client = factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
-        var request = new ResearchRequest { Destination = "Bali", Budget = 1000, DurationDays = 5, Preferences = ["beach"] };
+        var request = new ResearchRequest { Country = "ID", Destination = "Bali", Budget = 1000, DurationDays = 5, Preferences = ["beach"] };
         var response = await client.PostAsJsonAsync("/internal/v1/jobs", new CreateJob(request, "api-test", Guid.NewGuid()));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)

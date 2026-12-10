@@ -18,7 +18,7 @@ public sealed class DatabaseTests : IAsyncLifetime
     private DbContextOptions<TravelDbContext> Options => new DbContextOptionsBuilder<TravelDbContext>()
         .UseNpgsql(Environment.GetEnvironmentVariable("COUPLETRAVEL_TEST_POSTGRES")!).Options;
     private TravelDbContext Context() => new(Options);
-    private static ResearchRequest Request => new() { Destination = "Bali", Budget = 2000, DurationDays = 7, Preferences = ["beach"] };
+    private static ResearchRequest Request => new() { Country = "ID", Destination = "Bali", Budget = 2000, DurationDays = 7, Preferences = ["beach"] };
     private JobRepository Repository(TravelDbContext db) => new(db, clock);
     public async Task InitializeAsync()
     {
@@ -93,7 +93,7 @@ public sealed class DatabaseTests : IAsyncLifetime
         var candidate = new CandidateDestination("Ubud", 1000, "USD", new(1, 1, 1, 1, 1), [source.Id], true);
         await using (var db = Context()) await Repository(db).EvidenceAsync(job.JobId, new(lease.LeaseToken, [source], [candidate]), default);
         await Stage(JobStatus.RankingDestinations);
-        var results = new ResearchResults(job.JobId, [new(1, "Ubud", 1000, "USD", 100, candidate.Scores, "Mock", [source], true)], [], true);
+        var results = new ResearchResults(job.JobId, [new(1, "Ubud", 1000, "USD", 100, candidate.Scores, new("Mock", ["Highlight"], "Limitations"), [source], true)], [], true);
         await using (var db = Context()) await Repository(db).CompleteAsync(job.JobId, new(lease.LeaseToken, results), default);
         await using (var db = Context())
         {
