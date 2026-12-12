@@ -2,9 +2,9 @@
 
 Purpose: this file keeps the decisions, context, and progress of the UI and middle-tier integration. Read it at the start of each work session. Update it at the end of each cycle.
 Style: ASD-STE100 (Simplified Technical English).
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
-## 0. Current state and handoff (2026-12-12)
+## 0. Current state and handoff (2026-12-13)
 
 Read this section first.
 
@@ -12,16 +12,19 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. |
-| Next cycle | R4 (storage, weekly collector, country list). Waiting for user approval. Decide the safety country list first. |
-| Code | Five services. A gatekeeper checks user text. External Gateway can call Tavily. The default is mock. Research data is still mock. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), not committed. |
+| Next cycle | R5 (note reader and search planner). Waiting for user approval. |
+| Code | Five services. A collection run stores search results for 11 countries. The weekly schedule is off. The default is mock. Research results are still mock and do not use stored content. |
 
 | Open point | Decide before |
 | --- | --- |
 | Result of the manual test below. The user did not report it. | Public release |
 | R2 live check of the AI layer. Not run: it is a paid call. | R5 |
-| The list of countries left out for safety. | R4 |
-| `ARCHITECTURE_SPEC.md` 6A says search cost limits start in R3. The stored monthly count needs the Database Service. Approve that it starts in R4. | R4 |
+| Live collection run. Not run: it uses Tavily credits (5 for one country, 55 for all). | R5 |
+| Stored mock items are in the local database (flag `IsMock`). Ranking must ignore them in live mode. | R6 |
+| The website shows 5 countries. The full list (`Countries:Collectable`) goes to the website in R7 (user decision, 2026-12-13). | R7 |
+| A manual run takes the 11 countries of the weekly group only. The Agent Service needs names for other countries. | R7 |
+| When the monthly search count is used up, a research job fails with `research_failed`. It needs a clear error code. | R7 |
 | Preferences: free typing, or a fixed list (suggested). R2 keeps free typing. Search queries use fixed topic words. | R6 |
 | How the page knows that a job waits for a collection. | R7 |
 | The job timeout is 300 seconds. Check that a new collection fits in it. | R7 |
@@ -31,12 +34,12 @@ Read this section first.
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | Research cycle R4. See the research tables above. |
+| Next step | Research cycle R5. See the research tables above. |
 | Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
 | Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
-| Test counts | UI: 90 passed. Middle tier: 72 passed, 9 skipped (database tests last ran in R1; R2 and R3 did not change the Database Service). |
+| Test counts | UI: 90 passed (not run in R4). Middle tier: 94 passed, 2 skipped (live provider tests), with a disposable database. |
 | Detail | `CYCLE_MEMORY.md` Sections 1A to 1G record the changes, the validation, and the known limits of each cycle. |
 
 ### Manual test list for the user
@@ -167,6 +170,7 @@ Read this section first.
 - Backend statuses: Queued, PreparingResearch, DiscoveringDestinations, CollectingSources, EvaluatingSources, RankingDestinations, Completed, Failed, Cancelled.
 - Operation handlers: `src/CoupleTravel.BusinessService/Operations/Operations.cs`.
 - Season fixture table: `src/CoupleTravel.AgentService/Agents/SeasonTable.cs`.
+- Collection: `src/CoupleTravel.AgentService/Collection/`. Storage rules: `src/CoupleTravel.DatabaseService/Repositories/CollectionRepository.cs`. Country lists: Business Service `Countries` (`Supported`, `Collectable`, `Excluded`) and Agent Service `Collection:Countries` (weekly group).
 - Web search adapter: `src/CoupleTravel.ExternalGateway/Providers/WebSearch/TavilySearchProvider.cs`. Setting `WebSearch:Mode` (`Mock` or `Tavily`).
 - Gatekeeper: `src/CoupleTravel.AgentService/Agents/GatekeeperAgent.cs`. Fixed topics: `Agents/TravelTopics.cs`.
 - Ranking: `src/CoupleTravel.AgentService/Ranking/DestinationRankingService.cs`. Destination weights: budget 25%, romance 25%, preferences 20%, season 10%, convenience 10%, confidence 10%.

@@ -49,6 +49,7 @@ def start(name, database):
     # Force mock configuration even when the parent shell has production provider variables.
     env.update({
         "OpenAI__Mode": "Mock", "OpenAI__ApiKey": "", "OpenAI__Model": "",
+        "WebSearch__Mode": "Mock", "WebSearch__ApiKey": "", "Collection__Enabled": "false",
         "ExternalConfigPath": str(ARTIFACTS / "empty-provider.json"),
         "ConnectionStrings__Travel": database,
         "Services__Database": "http://127.0.0.1:18082/",
@@ -109,6 +110,10 @@ def main():
         expected = ["Queued","PreparingResearch","DiscoveringDestinations","CollectingSources","EvaluatingSources","RankingDestinations","Completed"]
         assert [s["status"] for s in job["stages"]] == expected, job
         assert all(s["isMock"] for d in results["destinations"] for s in d["evidence"])
+        # A collection run stores items. The Gateway has no route to it.
+        assert request("/internal/v1/collection/runs", "POST", {})[0] == 404
+        code, run = request("/internal/v1/collection/runs", "POST", {"countries": ["TH"]}, port=PORTS["AgentService"])
+        assert code == 200 and run["status"] == "Succeeded" and run["searches"] == 5 and run["itemsAdded"] > 0, (code, run)
         # Persisted data remains readable after Database Service restarts.
         stop("DatabaseService")
         start("DatabaseService", database)
@@ -132,7 +137,7 @@ def main():
         docs.mkdir(exist_ok=True)
         (docs / "openapi.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
         (ARTIFACTS / "sample-results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
-        print("PASS: five health checks; gateway isolation; validation; idempotency; complete ranked workflow; database restart; worker crash/lease recovery; cancellation; exported OpenAPI.")
+        print("PASS: five health checks; gateway isolation; validation; idempotency; complete ranked workflow; collection run; database restart; worker crash/lease recovery; cancellation; exported OpenAPI.")
     finally:
         for process in processes.values():
             if process.poll() is None:

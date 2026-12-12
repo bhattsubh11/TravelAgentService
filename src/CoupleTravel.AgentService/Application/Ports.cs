@@ -30,6 +30,19 @@ public interface IExternalGatewayClient
     Task<WebSearchResponse> SearchAsync(WebSearchRequest request, CancellationToken ct);
     Task<LlmResponse> GenerateAsync(LlmRequest request, CancellationToken ct);
 }
+public interface ICollectionStore
+{
+    // Null when a weekly run is not due, or when another run is active.
+    Task<CollectionLease?> StartAsync(StartCollectionRun request, CancellationToken ct);
+    Task<SavedItems> SaveAsync(Guid runId, SaveCollectedItems request, CancellationToken ct);
+    Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun request, CancellationToken ct);
+}
+// The monthly count of web searches. The Database Service stores it.
+public interface ISearchBudget
+{
+    Task<SearchReservation> ReserveAsync(CancellationToken ct);
+    Task ReleaseAsync(CancellationToken ct);
+}
 // Worker calls only. The Business Service owns the public job calls.
 public interface IDatabaseServiceClient
 {

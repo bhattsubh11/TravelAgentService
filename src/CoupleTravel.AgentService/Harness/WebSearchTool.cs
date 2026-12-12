@@ -3,9 +3,17 @@ using CoupleTravel.AgentService.Application;
 
 namespace CoupleTravel.AgentService.Harness;
 
-public sealed class WebResearchService(IExternalGatewayClient external) : IWebResearchService
+// Every web search passes here, so the monthly limit covers research jobs and collection runs.
+public sealed class WebResearchService(IExternalGatewayClient external, ISearchBudget budget) : IWebResearchService
 {
-    public Task<WebSearchResponse> SearchAsync(WebSearchRequest request, CancellationToken ct) => external.SearchAsync(request, ct);
+    public async Task<WebSearchResponse> SearchAsync(WebSearchRequest request, CancellationToken ct)
+    {
+        if (!(await budget.ReserveAsync(ct)).Granted) throw new ToolFailureException("search_budget");
+        var response = await external.SearchAsync(request, ct);
+        // Mock searches cost nothing. A failed or empty live search stays counted.
+        if (response.Hits.Count > 0 && response.Hits.All(h => h.IsMock)) await budget.ReleaseAsync(ct);
+        return response;
+    }
 }
 public sealed class WebSearchTool(IWebResearchService research) : IAgentTool<WebSearchRequest, WebSearchResponse>
 {

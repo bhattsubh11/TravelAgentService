@@ -121,9 +121,32 @@ The default is a mock search. For a live search, add this block to the same file
 | --- | --- |
 | Cost | Each search uses one Tavily credit. The free plan gives 1,000 each month. |
 | Current use | Research data is still mock. In Tavily mode, each job makes up to four searches and shows real links with mock costs and scores. |
-| Advice | Keep `Mode=Mock` for daily use and for `compose-smoke.ps1`, until stored research starts (cycle R4 and later). |
+| Advice | Keep `Mode=Mock` for daily use and for `compose-smoke.ps1`. Research results do not use stored content until cycle R6. |
 | Excluded sites | `reddit.com`, `linkedin.com`, `youtube.com`, `youtu.be`. |
-| Monthly count | No counter exists yet. Check the use in the Tavily account. |
+| Monthly count | The Database Service counts live searches and stops at `1,000` each month. It does not count searches made outside this system. |
+
+### 2.2 Content collection
+
+A collection run searches fixed travel questions and stores title, link, short text, and dates.
+
+| Item | Detail |
+| --- | --- |
+| Countries | `IN`, `TH`, `AE`, `MY`, `SG`, `VN`, `MV`, `LK`, `JP`, `ID`, `NP` (`Collection:Countries` of the Agent Service). |
+| Size | Five searches for each country. One full run makes `55` searches (`55` credits in Tavily mode). |
+| Weekly schedule | Off. Set `COLLECTION_ENABLED=true` in `.env` and start the stack again. |
+| Old items | Deleted after `180` days without a new find, only after a successful run. |
+
+Start a manual run for all countries of the group:
+
+```powershell
+docker compose exec -T agent-service curl --silent -H 'Content-Type: application/json' -d '{}' http://localhost:8080/internal/v1/collection/runs
+```
+
+The answer shows the status and the counts. To run one country in Windows PowerShell 5.1, escape the quotes:
+
+```powershell
+docker compose exec -T agent-service curl --silent -H 'Content-Type: application/json' -d '{\"countries\":[\"TH\"]}' http://localhost:8080/internal/v1/collection/runs
+```
 
 ---
 
@@ -237,7 +260,7 @@ $env:COUPLETRAVEL_SMOKE_POSTGRES='Host=localhost;Port=5432;Database=coupletravel
 python scripts/smoke.py
 ```
 
-`scripts/smoke.py` starts all five built services on loopback ports `18080..18084`, forces mock providers, tests internal-route isolation, checks `/api/v1/countries`, validates requests and idempotency, runs a job to `Completed`, restarts Database Service, kills and replaces Agent Service mid-job to verify lease recovery on attempt 2, verifies cancellation, and exports `docs/openapi.json`.
+`scripts/smoke.py` starts all five built services on loopback ports `18080..18084`, forces mock providers, tests internal-route isolation, checks `/api/v1/countries`, validates requests and idempotency, runs a job to `Completed`, runs one collection, restarts Database Service, kills and replaces Agent Service mid-job to verify lease recovery on attempt 2, verifies cancellation, and exports `docs/openapi.json`.
 
 Optional paid OpenAI smoke test (opt-in only):
 

@@ -36,8 +36,8 @@ This repository contains five independently deployable ASP.NET Core services, tw
 
 - **Gateway** owns public routing, CORS policy, IP rate limiting, correlation IDs, request size limits, and downstream timeouts. It forwards only allow-listed routes (`/api/v1/research/{**catch-all}`, `/api/v1/countries`, `/api/v1/openapi.json`) and exposes `/health`. It contains no domain logic, database clients, or provider credentials.
 - **Business Service** owns public controllers, operation handlers (`IOperationHandler<TInput, TOutput>`), request checks, and country rules. It talks only to Database Service. It gives work to Agent Service through jobs.
-- **Agent Service** is internal. It owns background worker loops, research and ranking agents, `AgentToolHarness`, and deterministic score arithmetic. It claims jobs from Database Service and calls External Gateway. It has no Gateway route and no published host port.
-- **Database Service** exclusively owns PostgreSQL, EF Core (`TravelDbContext`), migrations, transactional state changes, row locks, leases, fencing tokens, evidence, candidates, and rankings. Each HTTP request uses its own scoped `DbContext`.
+- **Agent Service** is internal. It owns background worker loops, content collection, research and ranking agents, `AgentToolHarness`, and deterministic score arithmetic. It claims jobs from Database Service and calls External Gateway. It has no Gateway route and no published host port.
+- **Database Service** exclusively owns PostgreSQL, EF Core (`TravelDbContext`), migrations, transactional state changes, row locks, leases, fencing tokens, evidence, candidates, rankings, stored content, collection runs, and the monthly search count. Each HTTP request uses its own scoped `DbContext`.
 - **External Gateway** exclusively owns provider secrets, the official OpenAI SDK adapter, web search adapters, provider timeouts, centralized retries, and outbound concurrency semaphores. Upstream SDK types stay private inside External Gateway.
 
 ---
@@ -155,12 +155,15 @@ The current workflow uses deterministic asynchronous C# with durable checkpoints
 
 ## 5. Persistence Schema
 
-EF Core migration `InitialCreate` creates five PostgreSQL tables:
+EF Core migrations `InitialCreate` and `StoredContent` create these PostgreSQL tables:
 - `ResearchJobs` (id, unique `IdempotencyKey`, `RequestJson`, `Status`, `Attempt`, `WorkerId`, `LeaseToken`, `LeaseExpiresAt`, `ErrorCode`, `ResultsJson`, `CorrelationId`, timestamps)
 - `ResearchJobStages` (stage history per attempt, FK cascade delete)
 - `SourceEvidence` (composite key `(JobId, SourceId)`, JSONB snapshot)
 - `CandidateDestinations` (composite key `(JobId, Name)`, JSONB snapshot)
 - `DestinationRankings` (composite key `(JobId, Rank)`, JSONB snapshot)
+- `ContentItems` (country, link, title, short text, question, dates, `IsMock`; unique `(Country, UrlKey)`)
+- `CollectionRuns` (trigger, status, lease token, counts, error code)
+- `SearchUsage` (one search count for each month)
 
 Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` for claim polling. `IVectorStore`, `IEmbeddingRepository`, and `ISemanticSearchService` live inside Database Service as extension ports for future `pgvector` support without changing public contracts.
 
@@ -182,6 +185,10 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 | `Tools` | `AiTimeoutSeconds` | `70` |
 | `ProviderPolicy` | `TimeoutSeconds` / `MaxRetries` / `MaxRetryDelaySeconds` | `25` / `2` / `10` |
 | `ProviderPolicy` | `OpenAITimeoutSeconds` | `60` |
+| `Collection` (Agent Service) | `Enabled` / `CheckMinutes` | `false` / `60` |
+| `Collection` (Agent Service) | `MaxSearchesPerRun` / `ResultsPerSearch` | `100` / `10` |
+| `Collection` (Database Service) | `RetentionDays` / `WeeklyIntervalDays` | `180` / `7` |
+| `Collection` (Database Service) | `RunLeaseSeconds` / `MonthlySearchLimit` | `300` / `1000` |
 
 - Startup validation requires `RenewSeconds * 2 < LeaseSeconds`, valid ranking weight arrays, and unique two-letter uppercase codes in `Countries:Supported`.
 - Internal HTTP reads and idempotent writes use `SafeRetry` (up to 2 retries with exponential backoff and jitter on connection failures or `502`/`503`/`504`). Job claims are never retried automatically.
@@ -229,7 +236,7 @@ flowchart LR
 
 ### 8.2 Folders in `src/CoupleTravel.AgentService`
 
-R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `Clients/` holds the internal HTTP clients. `Application/` holds ports and options. R4 adds `Collection/`.
+R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `Clients/` holds the internal HTTP clients. `Application/` holds ports and options. R4 built `Collection/`, `CollectionWorker`, and the manual run route. The planner and the note reader start in R5.
 
 | Folder | Contents |
 | --- | --- |
@@ -241,6 +248,16 @@ R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `C
 | `Harness/` | Tools `web.search`, `llm.guard`, `llm.plan`, `llm.extract`, with limits |
 
 ### 8.3 Collection run
+
+R4 built this flow:
+
+1. Start a run in the Database Service. It refuses a second active run, and a weekly run that is not due.
+2. Make five fixed questions for each country. Stop at `100` searches.
+3. Reserve one unit of the monthly count. Search.
+4. Remove repeats and feed pages. Save the items.
+5. Finish the run. After success, the Database Service deletes old items in the same transaction.
+
+The table below is the target flow. R5 adds the AI steps.
 
 | Step | Who |
 | --- | --- |

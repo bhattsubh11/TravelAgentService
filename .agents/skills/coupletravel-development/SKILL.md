@@ -157,3 +157,12 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.16 Structured Output with the OpenAI SDK
 - With SDK `2.15.0`, use `ChatResponseFormat.CreateJsonSchemaFormat(name, schema, jsonSchemaIsStrict: true)`.
 - `MockLlmProvider` must return valid JSON for each schema name. Add an answer for each new schema (R5: planner and note reader).
+
+### 5.17 Mixed Line Endings and Long Shell Commands
+- Some source files use LF and others use CRLF. A script that edits files must match both.
+- The Bash tool refuses a very long command on Windows. Write the file with the Write tool, then run a short command.
+
+### 5.18 Smoke Tests and the Search Mode
+- A collection run makes `55` searches. `compose-smoke.ps1` starts it only when the research results come from the mock search.
+- `smoke.py` forces the mock search and turns the weekly schedule off.
+- `smoke.py` writes `docs/openapi.json` with other character escapes. Restore the file when only escapes changed.

@@ -31,7 +31,12 @@ public sealed class OperationValidationException(string field, string message) :
 
 public sealed class CountryOptions
 {
+    // The website offers these countries. ListCountries returns them.
     public List<CountryInfo> Supported { get; set; } = [];
+    // All countries whose content can be collected. The website gets this list in cycle R7.
+    public List<CountryInfo> Collectable { get; set; } = [];
+    // Countries with a serious safety warning.
+    public List<string> Excluded { get; set; } = [];
 }
 
 public sealed class StartResearchHandler(IDatabaseServiceClient database, IOptions<CountryOptions> countries)

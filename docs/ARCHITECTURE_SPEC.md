@@ -1,7 +1,7 @@
 # Project Architecture Specification
 
 Purpose: this document defines the mandatory architecture rules for CoupleTravel AI across both repositories. Do not deviate from these rules without an approved update to this file and `docs/PROJECT_MEMORY.md`.
-Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0 and R2 on 2026-12-12)**
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, and R4)**
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -189,18 +189,22 @@ Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner ques
 
 | Rule | Value |
 | --- | --- |
-| Countries | All Asian countries, India included. Leave out countries with a serious safety warning. |
+| Countries | All Asian countries, India included. Leave out `AF`, `IL`, `IQ`, `IR`, `KP`, `LB`, `MM`, `PK`, `PS`, `SY`, `YE` (safety). |
 | Weekly group | `IN`, `TH`, `AE`, `MY`, `SG`, `VN`, `MV`, `LK`, `JP`, `ID`, `NP`. |
 | Other countries | Collect when a user asks. |
 | Excluded sites | `reddit.com`, `linkedin.com`, `youtube.com`. |
 | Stored data | Title, link, short text, dates, our notes. No full articles. No author names. |
-| Old data | Delete items older than 180 days, only after a successful run. |
+| Old data | Delete items not collected for 180 days, only after a successful run. A run with mock data only deletes mock items only. |
+| Successful run | All searches succeed, and each country of the run has content. |
+| Weekly schedule | At most one weekly run in 7 days. A failed run also counts. The schedule is off by default. |
+| One run | Only one collection run is active at a time. A token and a lease fence its writes. |
+| Manual run | Internal route of the Agent Service. No public route. |
 | Fresh data | Data newer than 30 days is used without a new collection (from R7). |
 | Same new country | One collection runs. All jobs that need it wait (from R7). |
 | User cancel | The collection finishes and is stored (from R7). |
 | Workers | At most 2 of the 4 workers serve jobs that need a new collection (from R7). |
 
-### Cost limits (AI from R2, search from R3)
+### Cost limits (AI from R2, search from R4)
 
 | Item | Limit |
 | --- | --- |
@@ -208,6 +212,8 @@ Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner ques
 | New country | 10 searches, at most 5 new countries each day |
 | Tavily month | Stop at 1,000. The Database Service stores the count. |
 | AI | Stop a run at $0.50 |
+
+Each web search reserves one unit of the monthly count first. This includes searches of research jobs. A mock search gives the unit back.
 
 The default mode is mock. Live mode needs an explicit setting. Tests MUST NOT make a paid call.
 

@@ -1,7 +1,7 @@
 # Research plan: real research for CoupleTravel AI
 
 Purpose: this file is the approved plan for real research. Each cycle runs in its own tab.
-Status: **APPROVED** by the user on 2026-12-12. R0 to R3 are done.
+Status: **APPROVED** by the user on 2026-12-12. R0 to R4 are done.
 Related files: [`AGENTS.md`](../AGENTS.md), [`PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md).
 
 ## Terms
@@ -45,7 +45,7 @@ Ask before any paid API call and before any commit.
 | --- | --- |
 | Web search | Tavily, free plan (1,000 basic searches each month). No own scraper. |
 | AI | OpenAI `gpt-6-luna`. Listed price: $0.10 input, $0.50 output per 1M tokens. |
-| Countries | All Asian countries, India included. Leave out countries with a serious safety warning. |
+| Countries | All Asian countries, India included. Leave out countries with a serious safety warning: `AF`, `IL`, `IQ`, `IR`, `KP`, `LB`, `MM`, `PK`, `PS`, `SY`, `YE` (decided 2026-12-13). |
 | Top group (collected weekly) | `IN`, `TH`, `AE`, `MY`, `SG`, `VN`, `MV`, `LK`, `JP`, `ID`, `NP`. |
 | Other countries | Collected when a user asks. The user waits. |
 | Sources | Travel blogs and websites found by Tavily. Exclude `reddit.com`, `linkedin.com`, `youtube.com` (rules limit collection). |
@@ -151,7 +151,7 @@ At most 2 of the 4 workers may serve jobs that need a new collection.
 | R1 | Move the agents into Agent Service. Mock data, no behaviour change. | All tests and the compose smoke test pass with the same results. | Done (2026-12-12) |
 | R2 | Gatekeeper, and structured output in the OpenAI adapter. | Attack examples are blocked in tests. | Done (2026-12-12) |
 | R3 | Tavily in the External Gateway. | One live search returns real links. | Done (2026-12-12) |
-| R4 | Storage, weekly collector with fixed questions, country list. | A run stores items. A failed run deletes nothing. | Not started |
+| R4 | Storage, weekly collector with fixed questions, country list. | A run stores items. A failed run deletes nothing. | Done (2026-12-13) |
 | R5 | Note reader and search planner. | Each note points to a stored item. Invented places are rejected. | Not started |
 | R6 | Ranking formula. Search reads stored data. | Same data and input give the same order. | Not started |
 | R7 | Research on demand and the wait screen. | A new country waits, then shows results. The next search is immediate. | Not started |
@@ -190,7 +190,6 @@ Notes:
 | Point | Decide before |
 | --- | --- |
 | Preferences: free typing, or a fixed list (suggested) | R6 |
-| The list of countries left out for safety | R4 |
 | Commercial or personal product (Tavily terms mention "internal business purposes") | Public release |
 | General travel site (decided 2026-12-12): replacement for the romance score and for couples wording | R5 |
 

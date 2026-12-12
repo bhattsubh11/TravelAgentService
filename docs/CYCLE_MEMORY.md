@@ -2,7 +2,7 @@
 
 Purpose: this document records the completed work in Cycle 0 and gives the step-by-step plan and validation rules for Cycle 1 through Cycle 6.
 Style: ASD-STE100 (Simplified Technical English).
-Last updated: 2026-12-12
+Last updated: 2026-12-13
 
 ## Document Map
 
@@ -430,6 +430,67 @@ Status: **Implemented and validated** (2026-12-12). Committed by the user as `ce
 | Repeats | The live search returned two copies of one article and a comment feed page. R4 must remove repeats. |
 | Dates | Most live results had no published date. R4 must use the date of collection for the 180 day rule. |
 | Mixed data | In `Tavily` mode, a job shows real links with mock costs and scores. The results stay marked as mock. |
+
+---
+
+## 1L. Research Cycle R4 (Done): Storage and Weekly Collector
+
+Status: **Implemented and validated** (2026-12-13). Not committed.
+
+### 1L.1 Decisions by the user (2026-12-13)
+
+| Topic | Decision |
+| --- | --- |
+| Safety list | Leave out `AF`, `IL`, `IQ`, `IR`, `KP`, `LB`, `MM`, `PK`, `PS`, `SY`, `YE`. The assistant proposed the list from its own knowledge, not from a live advisory. |
+| Website list | Keep 5 countries until R7. Save the full list now. |
+
+### 1L.2 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Contract (internal) | New `Contracts/Collection.cs`. Public DTOs and `docs/openapi.json` did not change. |
+| Database Service | Migration `StoredContent` (`ContentItems`, `CollectionRuns`, `SearchUsage`), `CollectionRepository`, and `internal/v1/collection` routes. |
+| Collector | `AgentService/Collection/` (fixed questions, repeat removal, run steps) and `Workers/CollectionWorker.cs`. |
+| Manual run | `POST internal/v1/collection/runs` on the Agent Service. The Gateway has no route to it. |
+| Monthly count | Each web search reserves one unit first, also in research jobs. A mock search gives it back. |
+| Country lists | Business Service: `Countries:Collectable` (40) and `Countries:Excluded` (11), checked at startup. Agent Service: weekly group (11). |
+| Season table | Added `IN`, `AE`, `MY`, `MV`, `LK`, `NP`. These months are rules of thumb. |
+| Settings | `COLLECTION_ENABLED` in `.env.example` and `compose.yaml`. Default `false`. |
+| Smoke | Both smoke scripts run a collection. `smoke.py` now forces the mock search. |
+
+### 1L.3 Rules that the plan did not state
+
+| Rule | Reason |
+| --- | --- |
+| The 180 days count from the last find, not from the published date. | Most results have no published date. |
+| A run with mock data only deletes mock items only. | A mock run must not remove real data. |
+| A failed weekly run also waits 7 days. | An automatic retry could use the monthly searches. |
+| A country without content makes the run fail. | A failed run deletes nothing. |
+| Two results are a repeat when the link matches, or the site and a long title match. | R3 found two copies of one article. |
+
+### 1L.4 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` with a disposable database | `94` passed, `2` skipped (live provider tests). |
+| `smoke.py` on a disposable database | Passed. One country: `5` searches, `15` items. |
+| `compose-smoke.ps1` | Passed (mock). Full run: `55` searches, `165` mock items, `11` countries. |
+| Public surface | `GET /api/v1/countries` still returns 5. The Gateway returns `404` for the collection route. |
+| Paid calls | Not run. |
+| UI | Not changed. UI checks not run. |
+
+### 1L.5 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| No live run | The collector has not stored real Tavily results. Repeat removal is tested with examples only. |
+| Excluded sites | The Tavily adapter removes them. The collector does not check again. |
+| Weekly schedule | Not tested with the worker over time. The due rule is tested in the database tests. |
+| Provider retries | The External Gateway can retry a search. The count records one unit. |
+| Page text | No gatekeeper check yet. No AI reads stored text before R5. |
+| AI cost limit | R4 makes no AI call. R5 must add the `$0.50` limit for a run. |
+| Manual run | It takes the weekly group only. |
 
 ---
 

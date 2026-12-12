@@ -13,6 +13,8 @@ builder.Services.AddSingleton<DatabaseGate>();
 builder.Services.AddDbContext<TravelDbContext>(o => o.UseNpgsql(
     builder.Configuration.GetConnectionString("Travel") ?? throw new InvalidOperationException("Database connection is required.")));
 builder.Services.AddScoped<JobRepository>();
+builder.Services.AddOptions<CollectionStorageOptions>().BindConfiguration("Collection").ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddScoped<CollectionRepository>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealth>("postgres");
 var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Database:ApplyMigrations"))

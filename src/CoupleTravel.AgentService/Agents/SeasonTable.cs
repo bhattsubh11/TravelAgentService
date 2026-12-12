@@ -11,7 +11,13 @@ public static class SeasonTable
         ["TH"] = [11, 12, 1, 2],
         ["VN"] = [2, 3, 4],
         ["JP"] = [3, 4, 5, 10, 11],
-        ["SG"] = [2, 3, 4, 5, 6, 7]
+        ["SG"] = [2, 3, 4, 5, 6, 7],
+        ["IN"] = [10, 11, 12, 1, 2, 3],
+        ["AE"] = [11, 12, 1, 2, 3],
+        ["MY"] = [1, 2, 3, 6, 7, 8],
+        ["MV"] = [11, 12, 1, 2, 3, 4],
+        ["LK"] = [12, 1, 2, 3],
+        ["NP"] = [3, 4, 10, 11]
     };
     // 0.9 in a best month, 0.6 in an adjacent month, 0.3 otherwise, 0.5 when unknown.
     public static double Score(string country, DateOnly? departure)

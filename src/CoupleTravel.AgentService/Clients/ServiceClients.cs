@@ -13,6 +13,16 @@ public sealed class DatabaseServiceClient(HttpClient http) : ServiceClient(http)
     public async Task CompleteAsync(Guid id, CompleteCommand r, CancellationToken ct) => await SendAsync<bool>(HttpMethod.Put, $"{Root}/{id}/results", r, ct);
     public Task<QueueInfo> QueueAsync(CancellationToken ct) => SendAsync<QueueInfo>(HttpMethod.Get, $"{Root}/queue", null, ct);
 }
+// No retries: a repeated save or reservation would count a search twice.
+public sealed class CollectionClient(HttpClient http) : ServiceClient(http), ICollectionStore, ISearchBudget
+{
+    private const string Root = "internal/v1/collection";
+    public Task<CollectionLease?> StartAsync(StartCollectionRun r, CancellationToken ct) => SendAsync<CollectionLease?>(HttpMethod.Post, $"{Root}/runs", r, ct, false);
+    public Task<SavedItems> SaveAsync(Guid runId, SaveCollectedItems r, CancellationToken ct) => SendAsync<SavedItems>(HttpMethod.Post, $"{Root}/runs/{runId}/items", r, ct, false);
+    public Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun r, CancellationToken ct) => SendAsync<CollectionRunView>(HttpMethod.Post, $"{Root}/runs/{runId}/finish", r, ct, false);
+    public Task<SearchReservation> ReserveAsync(CancellationToken ct) => SendAsync<SearchReservation>(HttpMethod.Post, $"{Root}/searches/reserve", null, ct, false);
+    public async Task ReleaseAsync(CancellationToken ct) => await SendAsync<bool>(HttpMethod.Post, $"{Root}/searches/release", null, ct, false);
+}
 public sealed class ExternalGatewayClient(HttpClient http) : ServiceClient(http), IExternalGatewayClient
 {
     public Task<WebSearchResponse> SearchAsync(WebSearchRequest r, CancellationToken ct) => SendAsync<WebSearchResponse>(HttpMethod.Post, "internal/v1/search/web", r, ct, false);
