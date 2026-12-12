@@ -45,6 +45,21 @@ Invoke-RestMethod http://localhost:8080/health
 ./scripts/compose-smoke.ps1
 ```
 
+### Start with the script
+
+Run `.\start-middle-tier.ps1` from the repository root. The script uses `setup.ps1` and does these steps:
+
+| Step | Action |
+| --- | --- |
+| 1 | Create `.env` and `config/appsettings.ExternalGateway.local.json` from the examples if they are missing. The External Gateway starts in `Mock` mode. |
+| 2 | Run `setup.ps1 -Action start` (`docker compose up -d --build`). |
+| 3 | Wait until `http://localhost:8080/health` answers. The default limit is 180 seconds. Use `-TimeoutSeconds` to change it. |
+| 4 | Print the Gateway URL. |
+
+Run `.\start-middle-tier.ps1 -Stop` to stop the services. The `postgres-data` volume stays. Run `.\setup.ps1 -Action check` for the full health check.
+
+To start the UI, run `start-ui.ps1` in the UI folder (`C:\ProjectsETF\TravelAgent\TravelAgent`). Open the UI at `http://localhost:5173`. Do not use `127.0.0.1`: the Gateway CORS allows the origin `http://localhost:5173` only.
+
 Key container behaviors:
 - Only the Gateway publishes a host port: **`http://localhost:8080`**.
 - Database Service applies the EF Core migration at startup and checks database connectivity in its `/health` endpoint.

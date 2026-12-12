@@ -2,7 +2,7 @@
 
 Purpose: this document records the completed work in Cycle 0 and gives the step-by-step plan and validation rules for Cycle 1 through Cycle 6.
 Style: ASD-STE100 (Simplified Technical English).
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Document Map
 
@@ -54,7 +54,237 @@ Status: **Implemented and validated** (2026-12-11).
 
 ---
 
+## 1A. Cycle 1 (Done): API Base in the UI
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+Method: the assistant edited the UI repository directly after the user asked to start Cycle 1. The rule in `PROJECT_MEMORY.md` Section 1 (edit only the middle-tier workspace) is not changed yet. The user must confirm this method.
+
+### 1A.1 Changes made (UI repository)
+
+| File | What changed |
+| --- | --- |
+| `.env.example` | Added `VITE_API_BASE_URL=http://localhost:8080`. The `.gitignore` already ignores `.env*` files. |
+| `package.json` | Added dev dependency `openapi-typescript@7` and script `api:generate`. |
+| `src/infrastructure/api/schema.d.ts` | Generated from `docs/openapi.json`. Run `npm run api:generate` after each contract change. |
+| `src/infrastructure/api/apiError.ts` | Added `ApiError` (`status`, `code`, `fieldErrors`, `correlationId`, `retryAfterMs`) and the response parser. |
+| `src/infrastructure/api/httpClient.ts` | Added `createHttpClient` with `request()` and `checkHealth()`. |
+| `src/infrastructure/api/httpClient.test.ts` | Added 15 tests with a mocked `fetch`. |
+| `src/vite-env.d.ts` | Added the type of `import.meta.env.VITE_API_BASE_URL`. |
+| `src/app/providers/composition.ts` | Exports `apiClient`. Cycle 2 injects it into the HTTP service. The mock service stays wired until Cycle 6. |
+
+### 1A.2 Client rules
+
+| Rule | Detail |
+| --- | --- |
+| Error code | The code is the ProblemDetails `title` (for example `results_not_ready`). Status 429 gives `rate_limited`. Field errors give `validation_failed`. A network failure gives status `0` and `network_error`. |
+| Correlation ID | The client sends a new `X-Correlation-ID` for each call. The caller can pass one ID for a whole user action. The client reads the ID from the `correlationId` body field first. |
+| Field errors | Keys change to camelCase (`Request.DepartureDate` becomes `departureDate`). Index suffixes are removed. |
+| Content-Type | The client sends it only with a body. On GET it would add a needless CORS preflight. |
+| Abort | An aborted request throws the original `AbortError`, not an `ApiError`. |
+
+### 1A.3 Validation completed
+
+- `npm run typecheck`, `npm run lint`: passed.
+- `npm test`: `54` passed (baseline was `39`). One run had 3 timeouts in old UI tests under load. The next run passed all tests.
+- `npm run build`: passed.
+- Live check: the Gateway ran on port 8080. `GET /health` returned `200 Healthy`. The response carried `Access-Control-Allow-Origin: http://localhost:5173`. The preflight allowed `x-correlation-id`, `idempotency-key`, and `content-type`. This check used HTTP requests, not a real browser.
+
+### 1A.4 Findings for later
+
+| Finding | Effect | Proposed action |
+| --- | --- | --- |
+| The Gateway CORS policy does not expose response headers. | The browser cannot read `Retry-After` or `X-Correlation-ID`. `retryAfterMs` is always empty in the browser. | Add `WithExposedHeaders("Retry-After", "X-Correlation-ID")` in `src/CoupleTravel.Gateway/Program.cs`. Needs user approval. Do it before Cycle 3. |
+| The Gateway rate limiter sends no `Retry-After` header. | Status 429 gives no wait time. | The polling backoff uses its own delay in Cycle 3. Optional: set the header in `OnRejected`. |
+| `npm audit` shows `cross-spawn` (critical, from `eslint`) and `minimatch` (low, from `openapi-typescript`). | Dev tools only. Not in the production bundle. | Run `npm audit fix` in a separate task. |
+
+---
+
+## 1B. Cycle 1A (Done): Start Scripts
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+Scope: tooling only. No contract, route, or UI source file changed.
+
+### 1B.1 Changes made
+
+| Repository | File | What it does |
+| --- | --- | --- |
+| Middle tier | `start-middle-tier.ps1` | Creates `.env` and the local External Gateway file from the examples if they are missing. Runs `setup.ps1 -Action start`. Waits for `GET /health` on the Gateway (default 180 seconds). `-Stop` runs `setup.ps1 -Action stop`. |
+| UI | `start-ui.ps1` | Checks Node 22.12 or newer. Runs `npm ci` if needed. Creates `.env`. Fails if port `5173` is busy. Warns if the Gateway does not answer. Starts `npm run dev -- --port 5173 --strictPort` in a new window. Opens `http://localhost:5173`. `-NoBrowser` and `-Port` are available. |
+| Both | `README.md` | Added a "Start with the script" section. |
+
+### 1B.2 Validation completed
+
+- Both scripts parse with `0` errors.
+- `start-middle-tier.ps1`: rebuilt and started all five containers. Exit code `0`. A repeat run, `-Stop`, and a restart all worked. `GET /api/v1/countries` returned `ID, JP, SG, TH, VN`.
+- `start-ui.ps1`: the dev server answered `200` on `http://localhost:5173`. A second run failed with a clear "port in use" message and exit code `1`.
+- The Gateway answered `Access-Control-Allow-Origin: http://localhost:5173`.
+- Not tested: a missing Node, a Node older than 22.12, and a Docker Desktop that is off.
+
+### 1B.3 Notes
+
+| Note | Detail |
+| --- | --- |
+| Old containers | The containers on this machine were 3 weeks old and did not have the Cycle 0 code. The first script run rebuilt them. The `postgres-data` volume was not changed. |
+| CORS origin | The Gateway allows `http://localhost:5173` only. `npm run dev` binds to `127.0.0.1`. Open the UI with `localhost`. |
+
+---
+
+## 1C. Cycle 2 (Done): Start Research and Country List
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+
+### 1C.1 Changes made (UI repository)
+
+| Area | Files | What changed |
+| --- | --- | --- |
+| Contract types | `core/model/travel.ts`, `core/model/validation.ts`, `core/application/contracts.ts` | `TravelSearchRequest` now matches `ResearchRequest`. Limits match the middle tier. Added `CountryInfo` and `listCountries()`. `startResearch` returns `{ jobId }`. |
+| Errors | `core/application/errors.ts`, `infrastructure/api/apiError.ts` | Added `ServiceError` (base of `ApiError`) and `FeatureUnavailableError`. UI modules read errors without importing infrastructure. |
+| Adapter | `infrastructure/services/HttpTravelDiscoveryService.ts` (and test) | Implements `listCountries` and `startResearch`. Keeps one `Idempotency-Key` for retries of the same request. |
+| Wiring | `app/providers/composition.ts` | Uses the HTTP service only. The mock is not wired. |
+| Form | `UIModules/Discovery/*`, `styles.css` | Countries come from the API. Added optional destination and origin, budget with currency, and free-text preferences. Server field errors show on the field. |
+| Research page | `UIModules/Research/*` | Shows "Your research job `<id>` was created. Live progress is coming in the next step." |
+| Mock | `MockTravelDiscoveryService.ts`, `sampleRankings.ts` | Adapted to the new request type only, so it compiles and its tests pass. Cycle 6 deletes it. |
+
+### 1C.2 User decision
+
+The user chose this: after a job is created, the research page shows a notice. The user cannot go further until Cycles 3 and 4.
+
+### 1C.3 Validation completed
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`: passed.
+- `npm test`: `72` passed.
+- Live check against the Docker stack, with the real HTTP service: countries `ID, JP, SG, TH, VN`; a job was accepted and read back as stored (`PreparingResearch`); a retry with the same key returned the same job; status `400` gave field errors for `country`, `departureDate`, and `budget`.
+- Not tested: a real browser session.
+
+### 1C.4 Known limits
+
+| Limit | Planned fix |
+| --- | --- |
+| The research page cannot show progress. | Cycle 3. |
+| `/research/<any id>` shows the "created" notice, also for an unknown ID. | Cycle 3 reads the real status and handles `404`. |
+| Sample rankings and the mock are still in the code. | Cycle 6. |
+
+---
+
+## 1D. Cycle 3 (Done): Job Status and Polling
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+
+### 1D.1 Changes made (UI repository)
+
+| Area | Files | What changed |
+| --- | --- | --- |
+| Job model | `core/model/travel.ts` | `ResearchJob` uses the nine middle-tier statuses, `attempt`, `errorCode`, and `stages[]`. |
+| Adapter | `HttpTravelDiscoveryService.ts` | `getResearchStatus` reads `GET /api/v1/research/jobs/{jobId}`. A `404` gives `null`. |
+| Polling | `HttpResearchUpdates.ts` (and test) | Polls each 1000 ms. No overlap. On `429`, `5xx`, or network errors the delay doubles (maximum 30 s, or `Retry-After` if longer). Stops on a final status, on unsubscribe, on other errors, and after 8 failures in sequence. |
+| Research page | `UIModules/Research/*` | Stage list with times, progress, `attempt` notice, Failed, Cancelled, and not-found states. A Completed job opens `/rankings/:jobId`. |
+| Rankings page | `UIModules/Rankings/*` | Handles the new statuses. Shows "Rankings are coming in the next step." until Cycle 4. |
+| Money | `shared/lib/utils.ts` | Added `formatMoney` so the research page shows the job currency. |
+| Mock | `MockTravelDiscoveryService.ts`, `browserJobStore.ts` | Adapted to the new job model only. Not wired. Cycle 6 deletes it. |
+
+### 1D.2 Validation completed
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`: passed.
+- `npm test`: `87` passed. Fake timers cover progression, `429` backoff, `Retry-After`, give-up, and unsubscribe.
+- Live check with the real adapters: a job went from `Queued` to `Completed` with stage history. Unknown IDs gave not-found.
+- Not tested: a real browser session.
+
+### 1D.3 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| Rate limit | Polling each second uses the full Gateway limit of 60 requests per minute. A job that runs more than about one minute will get `429`, and the UI then slows down. |
+| Fast mock agent | A job can finish in less than one second. The stage list can be visible only for a moment. |
+| Cancel button | The button shows a "coming in a later step" message until Cycle 5. |
+| Failed message | The page shows the raw `errorCode`. Cycle 5 adds clear messages. |
+
+---
+
+## 1E. Cycle 4 (Done): Ranked Results and Currency Format
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+
+### 1E.1 Changes made (UI repository)
+
+| Area | Files | What changed |
+| --- | --- | --- |
+| Result model | `core/model/travel.ts`, `core/application/contracts.ts` | `ResearchResults` with `warnings` and `isMock`. Each destination has `estimatedCost` (can be `null`), `currency`, six score parts, explanation, and evidence. `getRankedResults` returns `null` when results are not ready. |
+| Adapter | `HttpTravelDiscoveryService.ts` | Reads `GET /api/v1/research/jobs/{jobId}/results`. A `409` gives `null`. |
+| Rankings page | `UIModules/Rankings/*` | Shows six score parts, explanation, evidence, warnings, and the mock notice. Sorts by rank or cost. The budget filter leaves out unknown costs. |
+| Money | `shared/lib/utils.ts` | `formatMoney` with the job currency. Removed `formatInr`. |
+| Images | `useRankingsViewModel.ts` | Local image by country code. A default image is used for other countries. |
+| Test fixture | `src/test/results.fixture.json` | A real payload from the middle tier. |
+| Mock | `sampleRankings.ts`, `MockTravelDiscoveryService.ts` | Adapted to the new result shape only. Not wired. Cycle 6 deletes it. |
+
+### 1E.2 Notes
+
+| Note | Detail |
+| --- | --- |
+| `409` code | The Business Service returns the code `job_conflict` for a `409` from the Database Service, not `results_not_ready`. The UI uses the status `409` only. |
+| Preference chips | The old "preference match" chips are gone. The middle tier does not send matched preferences. The `preferences` score part replaces them. |
+
+### 1E.3 Validation completed
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`: passed.
+- `npm test`: `94` passed.
+- Live check: an early results request gave "not ready". Completed jobs gave four destinations with costs in `EUR` and `JPY`, six score parts, one warning, and `isMock: true`.
+- Not tested: a real browser session.
+
+---
+
+## 1F. Cycle 5 (Done): Cancel and Failure States
+
+Status: **Implemented and validated** (2026-12-12). Approved by the user on 2026-12-12.
+
+### 1F.1 Changes made (UI repository)
+
+| Area | Files | What changed |
+| --- | --- | --- |
+| Cancel | `HttpTravelDiscoveryService.ts`, `core/application/contracts.ts` | Calls `POST /api/v1/research/jobs/{jobId}/cancel`, then reads the job. A `409` shows the true final state. A `404` shows not-found. |
+| Polling | `HttpResearchUpdates.ts`, `contracts.ts` | Reports each planned retry (`delayMs`, `rateLimited`). |
+| Research page | `UIModules/Research/*` | Polling stops during a cancel request. Shows "Trying again in N seconds". The Failed screen shows a message for the `errorCode`. |
+| Errors | `core/application/errors.ts` | Removed `FeatureUnavailableError`. No feature is unavailable now. |
+
+### 1F.2 Error codes
+
+The middle tier writes `research_failed`, `job_timeout`, and `attempt_limit` to a failed job. The UI also maps `no_supported_destinations`, `downstream_unavailable`, and `operation_timeout`. A failure inside research becomes `research_failed`.
+
+### 1F.3 Validation completed
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build`: passed.
+- `npm test`: `99` passed.
+- Live cancel: an active job became `Cancelled` and stayed so after 4 seconds, with no results. A cancel of a completed job showed `Completed`. An unknown job gave not-found.
+- Live failure: with `external-gateway` stopped, a job became `Failed` with `research_failed`. The container was started again and was healthy.
+- Not tested: a real browser session.
+
+---
+
+## 1G. Cycle 6 (Done): Remove UI Mocks and End-to-End Check
+
+Status: **Implemented and validated** (2026-12-12). Waiting for user sign-off.
+
+### 1G.1 Changes made (UI repository)
+
+| Area | What changed |
+| --- | --- |
+| Deleted | `MockTravelDiscoveryService.ts` and its test, `sampleRankings.ts`, `browserJobStore.ts`. |
+| Unused types | Removed `JobStore`, `Clock`, `Scheduler`, `persistedRequestSchema`, `TravelDestination`, `TravelPreference`, and the sample destination catalog. |
+| Copy | Removed fixed "simulation" and "sample" text. Only `isMock` shows the mock notice (rankings page). |
+| Layout | Fixed the country box arrow, the narrow budget box on phones, and the form note that touched the input. |
+| Documents | Rewrote `README.md` and `ARCHITECTURE.md` in ASD-STE100. |
+
+### 1G.2 Validation completed
+
+- UI: `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run build` passed. `npm test`: `90` passed.
+- Middle tier: `dotnet build` with `0` warnings. `dotnet test`: `28` passed, `8` skipped. `compose-smoke.ps1` passed. `smoke.py` was not run, because it truncates tables.
+- End to end in headless Microsoft Edge: countries, search, rankings, details, page refresh, field validation, cancel (`204`), not-found, and no horizontal scroll at 390 pixels. No CORS errors.
+- Not tested: other browsers, keyboard-only use, and a screen reader.
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
+
+> This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.
 
 Target repository: `C:\ProjectsETF\TravelAgent\TravelAgent`.
 Rule: finish one cycle, run all checks, and get user approval before starting the next cycle. Keep all HTTP logic inside `src/infrastructure/api` and `src/infrastructure/services` so MVVM boundaries in `UIModules` stay clean.

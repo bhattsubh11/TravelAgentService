@@ -97,3 +97,31 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.5 Never Touch the Host PostgreSQL Instance Without a Dedicated Test Database
 - PostgreSQL integration tests (`COUPLETRAVEL_TEST_POSTGRES`) and `scripts/smoke.py` (`COUPLETRAVEL_SMOKE_POSTGRES`) **truncate research tables**.
 - Never point them at a shared or default `localhost:5432` database unless the user explicitly provides a disposable test database connection string.
+
+### 5.6 UI Origin Must Be `localhost`, Not `127.0.0.1`
+- The Gateway CORS allows `http://localhost:5173` only. The command `npm run dev` binds to `127.0.0.1`. A page opened at `http://127.0.0.1:5173` sends a different origin, and the browser blocks the calls.
+- **Fix:** Open `http://localhost:5173`. Start Vite with `--port 5173 --strictPort` so the port never changes. `start-ui.ps1` does both.
+
+### 5.7 Containers Can Be Older Than the Code
+- Docker Desktop restarts old containers (`restart: unless-stopped`). They can run code from before the last cycle.
+- **Fix:** Run `start-middle-tier.ps1` (it uses `up -d --build`) before a live check. Confirm with `GET /api/v1/countries`.
+
+### 5.8 Component Tests Do Not Check Layout
+- The UI tests run in `jsdom`. They passed while three layout defects were visible.
+- **Fix:** Check the screens in a real browser. Headless Microsoft Edge with `playwright-core` (installed in a temporary folder, not in the repository) works.
+
+### 5.9 Site CSS Overrides Tailwind Utilities
+- Rules in `src/styles.css` that are not in a layer win over Tailwind classes. Examples: `mt-5` on a paragraph gave `0px`, and `.field-control` removed `flex`.
+- **Fix:** Use the `!` prefix on the class, or write a more specific CSS rule.
+
+### 5.10 `409` on Results Has the Code `job_conflict`
+- The Business Service does not forward `results_not_ready` from the Database Service.
+- **Fix:** In the UI, use the status `409`, not the code.
+
+### 5.11 UI Architecture Test and `.d.ts` Imports
+- `src/test/architecture.test.ts` does not resolve `../api/schema` to `schema.d.ts`.
+- **Fix:** Import `../api/schema.d.ts` with the extension.
+
+### 5.12 First UI Test Run Can Time Out Under Load
+- One full run had three 5 second timeouts. The next run passed.
+- **Fix:** Run the tests again before you change code.

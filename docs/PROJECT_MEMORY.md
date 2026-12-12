@@ -2,8 +2,37 @@
 
 Purpose: this file keeps the decisions, context, and progress of the UI and middle-tier integration. Read it at the start of each work session. Update it at the end of each cycle.
 Style: ASD-STE100 (Simplified Technical English).
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
+## 0. Current state and handoff (2026-12-12)
+
+Read this section first.
+
+| Topic | State |
+| --- | --- |
+| Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
+| Next step | The user tests the application. After that, the user approves and the two repositories are committed. |
+| Git | The work of Cycles 1 to 6 is not committed in either repository. Do not discard the uncommitted changes. |
+| Commit scope | Do not include `docs/DEPLOYMENT_GUIDE.md` without the approval of the user. The assistant did not write it. |
+| Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
+| Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
+| Test counts | UI: 90 passed. Middle tier: 28 passed, 8 skipped. |
+| Detail | `CYCLE_MEMORY.md` Sections 1A to 1G record the changes, the validation, and the known limits of each cycle. |
+
+### Manual test list for the user
+
+| # | Step | Expected result |
+| --- | --- | --- |
+| 1 | Open `http://localhost:5173`. | The country list shows five countries. |
+| 2 | Search with the default values. | The research page opens, then the rankings page. |
+| 3 | Choose another country and currency. | Costs show in that currency. |
+| 4 | Open "Why this escape?". | The explanation and the sources show. |
+| 5 | Refresh the rankings page. | The same results show. |
+| 6 | Set the budget to `0` and search. | A field error shows. No job starts. |
+| 7 | Press "Cancel research" immediately after a search. | The cancelled page shows, or the rankings if the job already finished. |
+| 8 | Open `/research/00000000-0000-0000-0000-000000000001`. | The page says the chapter is missing. |
+
+---
 ## Document Map
 
 | Document | Purpose |
@@ -14,7 +43,7 @@ Last updated: 2026-12-11
 | [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
 | [`docs/INTEGRATION_SPEC.md`](INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
 | [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status (this file). |
-| [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md) | Completed Cycle 0 record and step-by-step plan for Cycles 1 to 6. |
+| [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md) | Record of Cycles 0 to 6 and the original plan. |
 | [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md) | Workspace skill with workflow rules, lessons learned, and Windows build/test runbook. |
 | [`AGENTS.md`](../AGENTS.md) | Always-on workspace agent rules. |
 
@@ -87,19 +116,26 @@ Last updated: 2026-12-11
 
 ## 6. Open items
 
-None. All planning questions are answered.
+| # | Item | Action |
+| --- | --- | --- |
+| 1 | The Gateway CORS policy does not expose `Retry-After` and `X-Correlation-ID`. | Optional. The user did not approve a change. The UI works without it. See `CYCLE_MEMORY.md` Section 1A.4. |
+| 2 | `npm audit` findings in the UI dev tools. | Separate task. Not blocking. |
+| 3 | Polling each second uses the full Gateway limit (60 requests each minute). | Long jobs get `429` and slow down. A 2 second interval changes Decision 3, so ask the user first. |
+| 4 | `docs/DEPLOYMENT_GUIDE.md` says the UI cannot read status or results. | That is out of date. Ask the user before you edit it. |
+| 5 | Not tested: other browsers, keyboard-only use, screen readers. | Test before a release. |
 
 ## 7. Cycle progress
 
 | Cycle | Name | Status |
 | --- | --- | --- |
-| 0 | Contract in the middle tier | Implemented and validated (build, 28 unit tests, OpenAPI export). Waiting for user sign-off (and optional live Postgres smoke run). |
-| 1 | API base in the UI | Not started |
-| 2 | Start research | Not started |
-| 3 | Status and polling | Not started |
-| 4 | Results | Not started |
-| 5 | Cancel and failure | Not started |
-| 6 | Remove mock code | Not started |
+| 0 | Contract in the middle tier | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 1. The live Postgres smoke run was not done. |
+| 1 | API base in the UI | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 2. |
+| 1A | Start scripts (`start-middle-tier.ps1`, `start-ui.ps1`) | Done. Tooling only. The user approved it on 2026-12-12 by asking for Cycle 2. |
+| 2 | Start research | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 3. |
+| 3 | Status and polling | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 4. |
+| 4 | Results | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 5. |
+| 5 | Cancel and failure | Done. Implemented and validated. The user approved it on 2026-12-12 by asking for Cycle 6. |
+| 6 | Remove mock code | Implemented and validated (2026-12-12: UI checks, 90 tests, middle-tier build, tests and smoke, end-to-end in Edge). Waiting for user sign-off. |
 | 7 | Hardening | Not started |
 
 ## 8. Facts about the code (for quick reference)
@@ -113,3 +149,6 @@ None. All planning questions are answered.
 - Gateway rate limit: 60 requests for each client IP each minute.
 - UI contract interface: `src/core/application/contracts.ts` (`TravelDiscoveryService`, `ResearchUpdates`). The UI wires adapters in `src/app/providers/composition.ts`.
 - UI model types: `src/core/model/travel.ts`.
+- UI HTTP code: `src/infrastructure/api/` (client, `ApiError`, generated `schema.d.ts`) and `src/infrastructure/services/` (`HttpTravelDiscoveryService`, `HttpResearchUpdates`).
+- UI test fixture: `src/test/results.fixture.json` is a real results payload.
+- The mock agent finishes a job in about one second.
