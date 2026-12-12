@@ -1,10 +1,10 @@
-using CoupleTravel.BusinessService.Agents.Ranking;
-using CoupleTravel.BusinessService.Agents.Research;
-using CoupleTravel.BusinessService.Application;
+using CoupleTravel.AgentService.Ranking;
+using CoupleTravel.AgentService.Agents;
+using CoupleTravel.AgentService.Application;
 using CoupleTravel.Contracts;
 using Microsoft.Extensions.Options;
 using Xunit;
-namespace CoupleTravel.BusinessService.Tests;
+namespace CoupleTravel.AgentService.Tests;
 
 public sealed class RankingTests
 {
@@ -64,7 +64,7 @@ public sealed class RankingTests
     [Fact]
     public async Task WholeCountryRequestDiscoversCountryCandidates()
     {
-        var agent = new MockResearchAgent(null!, Options.Create(new BusinessConcurrency()));
+        var agent = new MockResearchAgent(null!, Options.Create(new AgentConcurrency()));
         var names = await agent.DiscoverAsync(new ResearchRequest { Country = "JP", Budget = 1000, DurationDays = 5, Preferences = ["food"] }, default);
         Assert.Contains("Kyoto", names);
         var bali = await agent.DiscoverAsync(new ResearchRequest { Country = "ID", Destination = "Bali", Budget = 1000, DurationDays = 5, Preferences = ["food"] }, default);

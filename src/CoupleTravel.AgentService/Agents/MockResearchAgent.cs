@@ -2,13 +2,13 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
-using CoupleTravel.BusinessService.Agents.Harness;
+using CoupleTravel.AgentService.Application;
+using CoupleTravel.AgentService.Harness;
 using Microsoft.Extensions.Options;
-namespace CoupleTravel.BusinessService.Agents.Research;
+namespace CoupleTravel.AgentService.Agents;
 
 // Explicit fixture agent. Scores and costs are simulated and never presented as verified travel advice.
-public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<BusinessConcurrency> options) : IResearchAgent
+public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<AgentConcurrency> options) : IResearchAgent
 {
     // Fixture candidates used when the request names only a country.
     private static readonly Dictionary<string, string[]> CountryFixtures = new()

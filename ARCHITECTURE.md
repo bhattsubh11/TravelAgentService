@@ -1,6 +1,6 @@
 # CoupleTravel AI Middle-Tier Architecture
 
-Purpose: runtime architecture reference for the .NET 10 middle-tier services. Sections 1 to 7 describe the code that runs now (four services). Section 8 describes the approved target (five services). For mandatory cross-repository architectural invariants, see [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
+Purpose: runtime architecture reference for the .NET 10 middle-tier services. Sections 1 to 7 describe the code that runs now (five services). Section 8 describes the approved research design that is not yet built. For mandatory cross-repository architectural invariants, see [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -25,16 +25,18 @@ flowchart LR
     UI["React UI (:5173)"] --> G["Gateway / YARP (:8080)"]
     G --> B["Business Service (:8081)"]
     B --> D["Database Service (:8082)"]
+    A["Agent Service (internal)"] --> D
     D --> P[("PostgreSQL")]
-    B --> E["External Gateway (:8083)"]
+    A --> E["External Gateway (:8083)"]
     E --> O["Official OpenAI SDK"]
     E --> S["Mock Search Provider / Future Providers"]
 ```
 
-This repository contains four independently deployable ASP.NET Core services, two shared class libraries (`CoupleTravel.Contracts` and `CoupleTravel.Common`), and four xUnit test projects. Services communicate over HTTP using shared DTO records. No service references another service's EF Core entities or internal classes.
+This repository contains five independently deployable ASP.NET Core services, two shared class libraries (`CoupleTravel.Contracts` and `CoupleTravel.Common`), and five xUnit test projects. Services communicate over HTTP using shared DTO records. No service references another service's EF Core entities or internal classes.
 
 - **Gateway** owns public routing, CORS policy, IP rate limiting, correlation IDs, request size limits, and downstream timeouts. It forwards only allow-listed routes (`/api/v1/research/{**catch-all}`, `/api/v1/countries`, `/api/v1/openapi.json`) and exposes `/health`. It contains no domain logic, database clients, or provider credentials.
-- **Business Service** owns public controllers, operation handlers (`IOperationHandler<TInput, TOutput>`), background worker loops, research and ranking agents, `AgentToolHarness`, and deterministic score arithmetic. It talks to Database Service and External Gateway exclusively through typed `HttpClient` adapters.
+- **Business Service** owns public controllers, operation handlers (`IOperationHandler<TInput, TOutput>`), request checks, and country rules. It talks only to Database Service. It gives work to Agent Service through jobs.
+- **Agent Service** is internal. It owns background worker loops, research and ranking agents, `AgentToolHarness`, and deterministic score arithmetic. It claims jobs from Database Service and calls External Gateway. It has no Gateway route and no published host port.
 - **Database Service** exclusively owns PostgreSQL, EF Core (`TravelDbContext`), migrations, transactional state changes, row locks, leases, fencing tokens, evidence, candidates, and rankings. Each HTTP request uses its own scoped `DbContext`.
 - **External Gateway** exclusively owns provider secrets, the official OpenAI SDK adapter, web search adapters, provider timeouts, centralized retries, and outbound concurrency semaphores. Upstream SDK types stay private inside External Gateway.
 
@@ -150,9 +152,9 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 
 | Configuration Section | Setting | Default |
 | --- | --- | ---: |
-| `Concurrency:BusinessService` | `MaxConcurrentResearchJobs` | `4` |
-| `Concurrency:BusinessService` | `MaxParallelAgentsPerJob` | `3` |
-| `Concurrency:BusinessService` | `MaxParallelDestinationsPerJob` | `4` |
+| `Concurrency:AgentService` | `MaxConcurrentResearchJobs` | `4` |
+| `Concurrency:AgentService` | `MaxParallelAgentsPerJob` | `3` |
+| `Concurrency:AgentService` | `MaxParallelDestinationsPerJob` | `4` |
 | `Concurrency:DatabaseService` | `MaxConcurrentOperations` | `20` |
 | `Concurrency:ExternalGateway` | `MaxConcurrentOpenAIRequests` | `3` |
 | `Concurrency:ExternalGateway` | `MaxConcurrentWebSearchRequests` | `5` |
@@ -170,7 +172,7 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 
 ## 7. Security, Observability, and Extension Points
 
-- **Containers:** Compose runs five containers on `coupletravel-network`. Multi-stage Dockerfiles run APIs as non-root users. Only Gateway binds host port `8080`.
+- **Containers:** Compose runs six containers on `coupletravel-network`. Multi-stage Dockerfiles run APIs as non-root users. Only Gateway binds host port `8080`.
 - **Secrets & errors:** Provider keys stay inside External Gateway. Database credentials stay inside Database Service. `ApiExceptionHandler` returns sanitized `ProblemDetails` codes with `correlationId` and never leaks raw exception messages or configuration.
 - **Observability:** Structured JSON logs include `CorrelationId` and `JobId`. OpenTelemetry traces and metrics use source/meter `CoupleTravel` and export via `OTEL_EXPORTER_OTLP_ENDPOINT` when configured.
 - **Authentication:** Not yet enabled. Before Internet exposure, add Gateway authentication, Business Service job-ownership checks, service-to-service authentication, and ingress TLS (tracked for Cycle 7).
@@ -182,6 +184,8 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 This section comes from [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md). The mandatory rules are in [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
 
 ### 8.1 Services
+
+R1 built the five services. External Gateway calls a mock search provider until R3.
 
 ```mermaid
 flowchart LR
@@ -205,6 +209,8 @@ flowchart LR
 
 ### 8.2 Folders in `src/CoupleTravel.AgentService`
 
+R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `Clients/` holds the internal HTTP clients. `Application/` holds ports and options. R4 adds `Collection/`.
+
 | Folder | Contents |
 | --- | --- |
 | `Workers/` | `ResearchWorker` (user jobs), `CollectionWorker` (weekly and manual runs) |
@@ -214,19 +220,7 @@ flowchart LR
 | `Ranking/` | Trend value and destination score (plain C#) |
 | `Harness/` | Tools `web.search`, `llm.guard`, `llm.plan`, `llm.extract`, with limits |
 
-### 8.3 What R1 moves
-
-| From | To |
-| --- | --- |
-| `BusinessService/Agents/` | `AgentService/` |
-| `BusinessService/Services/ResearchWorker.cs` | `AgentService/Workers/` |
-| Worker, tool, and ranking options | `AgentService/` |
-| `IDatabaseServiceClient` | Split: public job calls stay; worker calls move. |
-| `ServiceClient` base class | `libraries/CoupleTravel.Common` |
-
-R1 keeps mock data and the same behaviour.
-
-### 8.4 Collection run
+### 8.3 Collection run
 
 | Step | Who |
 | --- | --- |

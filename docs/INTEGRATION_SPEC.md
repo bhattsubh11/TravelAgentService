@@ -71,7 +71,7 @@ Notes:
 2. The Gateway checks the origin and the rate limit. It adds a correlation ID. It sends the request to the Business Service.
 3. The Business Service validates the payload. It selects the handler for the operation.
 4. The handler reads or writes state through the Database Service. A handler never connects to PostgreSQL.
-5. A handler does not call a provider. It saves a job. A background worker does the provider work through the External Gateway. The worker is in the Business Service now and in the Agent Service from R1.
+5. A handler does not call a provider. It saves a job. A background worker does the provider work through the External Gateway. The worker is in the Agent Service.
 6. The response returns in one standard format. Errors use ProblemDetails with an error code.
 
 ### 2.4 Internal design (recommended)
@@ -165,7 +165,7 @@ The public routes and the request fields do not change in this plan. The Gateway
 
 | Cycle | UI-visible change |
 | --- | --- |
-| R1 | None. |
+| R1 | None. Done. |
 | R2 | A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
 | R7 | A search for a country with no data, or data older than 30 days, waits for a collection. The page asks the user to wait. |
 | R7 | If the budget is used up, or content is too little, the job fails with a clear message. |

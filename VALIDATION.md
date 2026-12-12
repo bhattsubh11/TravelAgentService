@@ -8,11 +8,28 @@ Style: ASD-STE100 (Simplified Technical English).
 | Document | Purpose |
 | --- | --- |
 | [`README.md`](README.md) | Setup, configuration, API usage, build, and test commands. |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the four middle-tier services. |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the five middle-tier services. |
 | [`VALIDATION.md`](VALIDATION.md) | Verification results and environment limits (this file). |
 | [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
 | [`docs/PROJECT_MEMORY.md`](docs/PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status. |
 | [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) | Completed Cycle 0 record and step-by-step plan for Cycles 1 to 6. |
+
+---
+
+## Research Cycle R1 Verification (12 December 2026)
+
+Environment: Windows, .NET SDK `10.0.203`, Docker Engine `29.9.3`. Database runs used a temporary `postgres:18` container. It was removed after the run.
+
+| Check | Result |
+| --- | --- |
+| Solution build | Passed (`0` warnings, `0` errors) |
+| Unit tests | `29` passed, `0` failed, `8` skipped |
+| Database Service tests with PostgreSQL | `11` passed |
+| Five-process smoke (`scripts/smoke.py`) | Passed |
+| Compose build and `scripts/compose-smoke.ps1` | Passed |
+| Results before and after the service split | Identical for three fixed requests |
+| OpenAPI export | Identical to `docs/openapi.json` |
+| Paid API calls | Not run |
 
 ---
 

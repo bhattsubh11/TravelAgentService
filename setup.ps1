@@ -193,6 +193,7 @@ function Check-Services {
 
     $services = @(
         "business-service",
+        "agent-service",
         "database-service",
         "external-gateway"
     )

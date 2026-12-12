@@ -4,7 +4,6 @@ using CoupleTravel.BusinessService.Application;
 using CoupleTravel.Contracts;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -19,12 +18,6 @@ public sealed class ApiTests
         public Task<JobView> GetAsync(Guid id, CancellationToken ct) => throw new CoupleTravel.Common.ApiException(404, "job_not_found");
         public Task<ResearchResults> ResultsAsync(Guid id, CancellationToken ct) => throw new CoupleTravel.Common.ApiException(409, "results_not_ready");
         public Task CancelAsync(Guid id, CancellationToken ct) => Task.CompletedTask;
-        public Task<JobLease?> ClaimAsync(ClaimJob r, CancellationToken ct) => throw new NotSupportedException();
-        public Task RenewAsync(Guid id, LeaseCommand r, CancellationToken ct) => throw new NotSupportedException();
-        public Task TransitionAsync(Guid id, TransitionCommand r, CancellationToken ct) => throw new NotSupportedException();
-        public Task EvidenceAsync(Guid id, EvidenceCommand r, CancellationToken ct) => throw new NotSupportedException();
-        public Task CompleteAsync(Guid id, CompleteCommand r, CancellationToken ct) => throw new NotSupportedException();
-        public Task<QueueInfo> QueueAsync(CancellationToken ct) => throw new NotSupportedException();
     }
     [Fact]
     public async Task CreationReturnsAcceptedValidationAndProblemDetails()
@@ -32,7 +25,6 @@ public sealed class ApiTests
         var db = new FakeDatabase();
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["Worker:Enabled"] = "false" }));
             b.ConfigureServices(s => { s.RemoveAll<IDatabaseServiceClient>(); s.AddSingleton<IDatabaseServiceClient>(db); });
         });
         using var client = factory.CreateClient();

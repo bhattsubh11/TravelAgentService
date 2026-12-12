@@ -311,6 +311,49 @@ Plan: [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md). Cycles R1 to R8 are in that file.
 
 ---
 
+## 1I. Research Cycle R1 (Done): Agent Service
+
+Status: **Implemented and validated** (2026-12-12). Committed on 2026-12-12.
+
+### 1I.1 Changes made
+
+| Area | What changed |
+| --- | --- |
+| New service | `src/CoupleTravel.AgentService` with `Agents/`, `Harness/`, `Orchestration/`, `Ranking/`, `Workers/`, `Clients/`, `Application/`. |
+| Moved | Agents, tool harness, ranking, `ResearchWorker`, worker, tool, concurrency, and ranking options. Only names changed. |
+| Business Service | Public operations only. No worker, no agents, no External Gateway client. |
+| Database client | Split. Business Service has the four public job calls. Agent Service has the six worker calls. |
+| Shared code | `ServiceClient` moved to `libraries/CoupleTravel.Common/ServiceClient.cs`. |
+| Configuration | `Concurrency:BusinessService` is now `Concurrency:AgentService`. `Worker`, `Tools`, `Ranking`, and `Services:External` moved to the Agent Service settings. |
+| Runtime | `docker/agent.Dockerfile`, `compose.yaml` (`agent-service`, no host port), `setup.ps1`, `start-middle-tier.ps1` text. |
+| Scripts | `compose-smoke.ps1` checks the Agent Service. `smoke.py` starts five services and kills the Agent Service in the crash test. |
+| Tests | New `tests/CoupleTravel.AgentService.Tests` (harness, ranking, worker, and one new startup test). |
+| Documents | `README.md`, `ARCHITECTURE.md`, `VALIDATION.md`, `AGENTS.md`, the specifications, the skill file, and memory files. |
+
+The CI workflow did not change. It builds and tests the whole solution and starts all Compose services.
+
+### 1I.2 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` | `29` passed, `8` skipped. |
+| Database tests on a disposable database | `11` passed. |
+| `smoke.py` on a disposable database | Passed, including Agent Service crash and lease recovery. |
+| `compose-smoke.ps1` | Passed (4 destinations, mock). |
+| Same results | Three fixed requests gave identical results before and after R1. Job IDs and times were ignored. |
+| Public contract | The exported OpenAPI is identical to `docs/openapi.json`. |
+
+### 1I.3 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| Full check script | `setup.ps1 -Action check` fails at the database step. The cause is older than R1 (skill file Section 5.15). |
+| Deployment guide | `docs/DEPLOYMENT_GUIDE.md` does not include the Agent Service. It was already out of date. |
+| Old setting name | A local override of `Concurrency:BusinessService` no longer has an effect. |
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
 
 > This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.

@@ -8,7 +8,7 @@ Style: ASD-STE100 (Simplified Technical English).
 | Document | Purpose |
 | --- | --- |
 | [`README.md`](README.md) | Setup, configuration, API usage, build, and test commands (this file). |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the four middle-tier services. |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the five middle-tier services. |
 | [`VALIDATION.md`](VALIDATION.md) | Verification results and environment limits. |
 | [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
 | [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
@@ -17,9 +17,10 @@ Style: ASD-STE100 (Simplified Technical English).
 
 ## Overview
 
-CoupleTravel AI is a .NET 10 middle tier with four independently deployable ASP.NET Core services:
+CoupleTravel AI is a .NET 10 middle tier with five independently deployable ASP.NET Core services:
 - **Gateway** (`CoupleTravel.Gateway`)
 - **Business Service** (`CoupleTravel.BusinessService`)
+- **Agent Service** (`CoupleTravel.AgentService`, internal)
 - **Database Service** (`CoupleTravel.DatabaseService`)
 - **External Gateway** (`CoupleTravel.ExternalGateway`)
 
@@ -69,7 +70,7 @@ Key container behaviors:
 To follow logs or stop containers:
 
 ```powershell
-docker compose logs -f business-service
+docker compose logs -f agent-service
 docker compose down
 ```
 
@@ -205,7 +206,7 @@ $env:COUPLETRAVEL_TEST_POSTGRES='Host=localhost;Port=5432;Database=coupletravel_
 dotnet test --logger trx --results-directory artifacts/test-results
 ```
 
-Run the four-process HTTP smoke test with Python 3 and a separate disposable database:
+Run the five-process HTTP smoke test with Python 3 and a separate disposable database:
 
 ```powershell
 dotnet build
@@ -213,7 +214,7 @@ $env:COUPLETRAVEL_SMOKE_POSTGRES='Host=localhost;Port=5432;Database=coupletravel
 python scripts/smoke.py
 ```
 
-`scripts/smoke.py` starts all four built services on loopback ports `18080..18083`, forces mock providers, tests internal-route isolation, checks `/api/v1/countries`, validates requests and idempotency, runs a job to `Completed`, restarts Database Service, kills and replaces Business Service mid-job to verify lease recovery on attempt 2, verifies cancellation, and exports `docs/openapi.json`.
+`scripts/smoke.py` starts all five built services on loopback ports `18080..18084`, forces mock providers, tests internal-route isolation, checks `/api/v1/countries`, validates requests and idempotency, runs a job to `Completed`, restarts Database Service, kills and replaces Agent Service mid-job to verify lease recovery on attempt 2, verifies cancellation, and exports `docs/openapi.json`.
 
 Optional paid OpenAI smoke test (opt-in only):
 
@@ -235,7 +236,8 @@ Provide a running PostgreSQL instance. Start each service in its own terminal wi
 | --- | ---: | --- |
 | `ExternalGateway` | `8083` | Optional `ExternalConfigPath` (defaults to repository local JSON). |
 | `DatabaseService` | `8082` | `ConnectionStrings__Travel` |
-| `BusinessService` | `8081` | `Services__Database=http://localhost:8082/`, `Services__External=http://localhost:8083/` |
+| `BusinessService` | `8081` | `Services__Database=http://localhost:8082/` |
+| `AgentService` | `8084` | `Services__Database=http://localhost:8082/`, `Services__External=http://localhost:8083/` |
 | `Gateway` | `8080` | `ReverseProxy__Clusters__business__Destinations__primary__Address=http://localhost:8081/` |
 
 To apply EF Core migrations outside service startup:

@@ -1,7 +1,7 @@
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
-using CoupleTravel.BusinessService.Agents.Harness;
-namespace CoupleTravel.BusinessService.Agents.Research;
+using CoupleTravel.AgentService.Application;
+
+namespace CoupleTravel.AgentService.Harness;
 
 public sealed class WebResearchService(IExternalGatewayClient external) : IWebResearchService
 {

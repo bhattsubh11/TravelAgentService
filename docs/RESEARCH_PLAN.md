@@ -1,7 +1,7 @@
 # Research plan: real research for CoupleTravel AI
 
 Purpose: this file is the approved plan for real research. Each cycle runs in its own tab.
-Status: **APPROVED** by the user on 2026-12-12. R0 is done.
+Status: **APPROVED** by the user on 2026-12-12. R0 and R1 are done.
 Related files: [`AGENTS.md`](../AGENTS.md), [`PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md).
 
 ## Terms
@@ -148,7 +148,7 @@ At most 2 of the 4 workers may serve jobs that need a new collection.
 | Cycle | Work | Done when | Status |
 | --- | --- | --- | --- |
 | R0 | Documents only: update `ARCHITECTURE_SPEC.md`, `ARCHITECTURE.md`, `INTEGRATION_SPEC.md`, `AGENTS.md`, the skill file, and memory files. | The documents agree. | Done (2026-12-12) |
-| R1 | Move the agents into Agent Service. Mock data, no behaviour change. | All tests and the compose smoke test pass with the same results. | Not started |
+| R1 | Move the agents into Agent Service. Mock data, no behaviour change. | All tests and the compose smoke test pass with the same results. | Done (2026-12-12) |
 | R2 | Gatekeeper, and structured output in the OpenAI adapter. | Attack examples are blocked in tests. | Not started |
 | R3 | Tavily in the External Gateway. | One live search returns real links. | Not started |
 | R4 | Storage, weekly collector with fixed questions, country list. | A run stores items. A failed run deletes nothing. | Not started |
@@ -189,7 +189,6 @@ Notes:
 
 | Point | Decide before |
 | --- | --- |
-| Result of your manual test | R1 |
 | Preferences: free typing, or a fixed list (suggested) | R6 |
 | The list of countries left out for safety | R4 |
 | Commercial or personal product (Tavily terms mention "internal business purposes") | Public release |

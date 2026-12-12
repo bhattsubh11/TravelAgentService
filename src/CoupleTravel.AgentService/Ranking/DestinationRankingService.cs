@@ -1,7 +1,7 @@
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
+using CoupleTravel.AgentService.Application;
 using Microsoft.Extensions.Options;
-namespace CoupleTravel.BusinessService.Agents.Ranking;
+namespace CoupleTravel.AgentService.Ranking;
 
 public sealed class RankingOptions
 {

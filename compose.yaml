@@ -18,6 +18,17 @@ services:
     environment:
       ASPNETCORE_HTTP_PORTS: "8080"
       Services__Database: http://database-service:8080/
+    depends_on:
+      database-service: { condition: service_healthy }
+    networks: [coupletravel-network]
+    restart: unless-stopped
+  agent-service:
+    build:
+      context: .
+      dockerfile: docker/agent.Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Services__Database: http://database-service:8080/
       Services__External: http://external-gateway:8080/
     depends_on:
       database-service: { condition: service_healthy }

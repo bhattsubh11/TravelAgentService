@@ -11,12 +11,14 @@ do {
 if ($status.status -ne 'Completed') { throw "Research did not complete: $($status.status)" }
 $result = Invoke-RestMethod "$base$($job.resultsUrl)"
 if ($result.destinations.Count -ne 4 -or !$result.isMock) { throw 'Unexpected mock results' }
+docker compose exec -T gateway curl --fail --silent http://agent-service:8080/health
+if ($LASTEXITCODE -ne 0) { throw 'Agent DNS/health failed' }
 # Execute DNS and health requests inside the existing container; no internal host ports are needed.
 docker compose exec -T gateway curl --fail --silent http://business-service:8080/health
 if ($LASTEXITCODE -ne 0) { throw 'Business DNS/health failed' }
 docker compose exec -T business-service curl --fail --silent http://database-service:8080/health
 if ($LASTEXITCODE -ne 0) { throw 'Database DNS/health failed' }
-docker compose exec -T business-service curl --fail --silent http://external-gateway:8080/health
+docker compose exec -T agent-service curl --fail --silent http://external-gateway:8080/health
 if ($LASTEXITCODE -ne 0) { throw 'External Gateway DNS/health failed' }
 Write-Output 'PASS: Docker service discovery and mock end-to-end research.'
 

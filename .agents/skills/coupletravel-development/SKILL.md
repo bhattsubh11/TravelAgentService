@@ -44,15 +44,15 @@ If the task prepares or modifies UI code in `C:\ProjectsETF\TravelAgent\TravelAg
 ## 3. Architectural Non-Negotiables
 
 - **Gateway (`src/CoupleTravel.Gateway`)**: YARP routing, CORS, IP rate limiting, correlation IDs. No business logic, EF Core, or provider SDKs. Every new public route MUST be added explicitly to `src/CoupleTravel.Gateway/appsettings.json`.
-- **Agent Service (`src/CoupleTravel.AgentService`, from R1)**: Internal only. Owns workers, orchestration, the tool harness, agents, collection, and ranking. No public route, host port, EF Core, or provider SDK.
+- **Agent Service (`src/CoupleTravel.AgentService`)**: Internal only. Owns workers, orchestration, the tool harness, agents, collection, and ranking. No public route, host port, EF Core, or provider SDK.
 - **Business Service (`src/CoupleTravel.BusinessService`)**:
   - Public actions MUST be implemented as `IOperationHandler<TInput, TOutput>` classes in `Operations/Operations.cs` and registered in `AddOperations()`.
   - Controllers MUST stay thin adapters that parse HTTP headers, invoke one operation handler, and format HTTP status codes (`202`, `200`, `204`, `400 ValidationProblemDetails`).
   - No direct PostgreSQL access (`Npgsql` / `DbContext`) and no direct provider SDKs (`OpenAI`). Use `IDatabaseServiceClient`.
-  - From R1, it does not run agents or call the External Gateway. It delegates work through jobs.
+  - It does not run agents or call the External Gateway. It delegates work through jobs.
 - **Database Service (`src/CoupleTravel.DatabaseService`)**: Exclusive owner of PostgreSQL, EF Core migrations, row locks (`FOR UPDATE SKIP LOCKED`), leases, and fencing tokens.
 - **External Gateway (`src/CoupleTravel.ExternalGateway`)**: Exclusive owner of external SDKs, API keys, provider retries, and outbound semaphores.
-- **Ranking (`DestinationRankingService.cs`; `BusinessService/Agents/Ranking/` now, `AgentService/Ranking/` from R1)**: Final scores MUST be deterministic C# weighted sums (`SourceWeights` = 5 values summing to `1.0`; `DestinationWeights` = 6 values summing to `1.0`). Mock outputs MUST set `isMock: true`.
+- **Ranking (`AgentService/Ranking/DestinationRankingService.cs`)**: Final scores MUST be deterministic C# weighted sums (`SourceWeights` = 5 values summing to `1.0`; `DestinationWeights` = 6 values summing to `1.0`). Mock outputs MUST set `isMock: true`.
 - **Gatekeeper (from R2)**: User free text reaches only the gatekeeper. See `ARCHITECTURE_SPEC.md` Section 6A.
 - **Paid calls**: Mock is the default mode. Live mode needs an explicit setting. Tests make no paid call.
 
@@ -65,7 +65,7 @@ All Markdown documents in this project MUST use Simplified Technical English (AS
 1. Start each document with a short header (`Purpose`, `Status`, `Related files`) and a **Terms** list when domain terms appear.
 2. Write short sentences (aim for 20 words or fewer). Use active voice and imperative verbs for instructions ("Run the build", not "The build should be executed").
 3. Use one term for one concept everywhere:
-   - **Middle tier** (the .NET services; five from R1), **UI** (the React app), **Gateway** (port 8080 entry point), **Job** (one research request and its state), **Operation** (one UI-callable action and its handler), **Mock** (synthetic test data).
+   - **Middle tier** (the five .NET services), **UI** (the React app), **Gateway** (port 8080 entry point), **Job** (one research request and its state), **Operation** (one UI-callable action and its handler), **Mock** (synthetic test data).
 4. Use Markdown tables for rules, routes, weights, settings, and decisions instead of long prose paragraphs.
 5. State facts accurately. Distinguish verified local checks from unverified container or paid-provider checks.
 
@@ -131,3 +131,19 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.12 First UI Test Run Can Time Out Under Load
 - One full run had three 5 second timeouts. The next run passed.
 - **Fix:** Run the tests again before you change code.
+
+### 5.13 Windows PowerShell 5.1 and Docker Output
+- `*>&1` or `2>&1` on `start-middle-tier.ps1` makes Docker progress text a terminating error. The script then reports `FAILED`.
+- **Fix:** Run the script without a redirect.
+
+### 5.14 Disposable PostgreSQL for Database Tests and `smoke.py`
+- Start a temporary container on a free loopback port. Do not use the Compose database.
+  ```powershell
+  docker run -d --rm --name ct-throwaway -e POSTGRES_PASSWORD=throwaway -e POSTGRES_DB=ct_tests -p 127.0.0.1:56399:5432 postgres:18
+  ```
+- Create a second database for `smoke.py`. Stop the container after the run.
+- `smoke.py` writes `docs/openapi.json` again. Check the difference.
+
+### 5.15 `setup.ps1 -Action check` Fails at the Database Step
+- Windows PowerShell 5.1 breaks the quoted SQL argument. The script also asks for `pgvector`, which the `postgres:18` image does not have.
+- **Status:** Not fixed. Use `docker compose ps` and `scripts/compose-smoke.ps1`.

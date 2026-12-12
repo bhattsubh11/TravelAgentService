@@ -1,7 +1,7 @@
 using CoupleTravel.Common;
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
-namespace CoupleTravel.BusinessService.Agents.Orchestration;
+using CoupleTravel.AgentService.Application;
+namespace CoupleTravel.AgentService.Orchestration;
 
 public sealed class TravelAgentOrchestrator(IDatabaseServiceClient database, IResearchAgent research, IRankingAgent ranking) : ITravelAgentOrchestrator
 {

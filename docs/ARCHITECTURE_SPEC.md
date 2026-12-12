@@ -21,10 +21,10 @@ Style: ASD-STE100 (Simplified Technical English).
 ## Terms
 
 - **UI**: the React, Vite, and TypeScript frontend in `C:\ProjectsETF\TravelAgent\TravelAgent`.
-- **Middle tier**: the .NET 10 backend solution in `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It has five services from R1.
+- **Middle tier**: the .NET 10 backend solution in `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It has five services.
 - **Gateway**: the YARP reverse proxy (`CoupleTravel.Gateway`) on port `8080`. It is the only public entry point.
 - **Business Service**: the public operation, request check, and country rule service (`CoupleTravel.BusinessService`).
-- **Agent Service**: the internal worker, orchestration, tool harness, agent, collection, and ranking service (`CoupleTravel.AgentService`). R1 creates it.
+- **Agent Service**: the internal worker, orchestration, tool harness, agent, collection, and ranking service (`CoupleTravel.AgentService`).
 - **Database Service**: the persistence and lease service (`CoupleTravel.DatabaseService`). It is the only service that talks to PostgreSQL.
 - **External Gateway**: the outbound provider service (`CoupleTravel.ExternalGateway`). It is the only service that calls OpenAI or Tavily.
 - **Operation**: one named action requested by the UI and executed by one `IOperationHandler<TInput, TOutput>`.
@@ -140,7 +140,7 @@ Each .NET executable is independently buildable and deployable. Services share o
 
 ## 6. Agent, Tool Harness, and Deterministic Ranking Invariants
 
-The Business Service holds these parts until R1. The Agent Service holds them from R1.
+The Agent Service holds these parts.
 
 1. **Tool allow-list:** Agents MUST invoke tools only through `AgentToolHarness`. The harness enforces input validation, per-job invocation budgets (`MaxInvocationsPerJob`), per-job concurrency (`MaxParallelAgentsPerJob`), tool timeouts, and structured telemetry. No shell, filesystem, or arbitrary URL crawling tools are permitted.
    - The approved tools are `web.search`, `llm.guard`, `llm.plan`, and `llm.extract`. Today only `web.search` exists.
@@ -224,5 +224,5 @@ The default mode is mock. Live mode needs an explicit setting. Tests MUST NOT ma
 3. **Where future extensions go:**
    - Authentication & rate policies → Gateway + job ownership check in Business Service.
    - Live search, pricing, weather, or image providers → External Gateway adapters.
-   - Semantic discovery, ranking, or image agents → Agent Service ports (`IResearchAgent`, `IRankingAgent`) calling `IExternalGatewayClient` (Business Service until R1).
+   - Semantic discovery, ranking, or image agents → Agent Service ports (`IResearchAgent`, `IRankingAgent`) calling `IExternalGatewayClient`.
    - `pgvector` embeddings and vector search → Database Service (`IVectorStore`, `IEmbeddingRepository`, `ISemanticSearchService`).

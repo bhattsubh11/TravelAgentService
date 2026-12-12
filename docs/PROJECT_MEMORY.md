@@ -12,13 +12,13 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), 2026-12-12. Committed as `038b0bc`. |
-| Next cycle | R1 (move the agents into the Agent Service; mock data, no behaviour change). |
-| Code | Four services. No research code changed yet. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed on 2026-12-12. |
+| Next cycle | R2 (gatekeeper and structured output). Waiting for user approval. |
+| Code | Five services. Research data is still mock. |
 
 | Open point | Decide before |
 | --- | --- |
-| Result of the manual test below. | R1 |
+| Result of the manual test below. The user did not report it before R1. | R2 |
 | The list of countries left out for safety. | R4 |
 | Preferences: free typing, or a fixed list (suggested). The gatekeeper keeps free text out of search queries from R2. | R6 in the plan. R2 can need it earlier. |
 | How the page knows that a job waits for a collection. | R7 |
@@ -29,12 +29,12 @@ Read this section first.
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | Research cycle R1. See the research tables above. |
+| Next step | Research cycle R2. See the research tables above. |
 | Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
 | Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
-| Test counts | UI: 90 passed. Middle tier: 28 passed, 8 skipped. |
+| Test counts | UI: 90 passed. Middle tier: 29 passed, 8 skipped (database tests also passed on a disposable database). |
 | Detail | `CYCLE_MEMORY.md` Sections 1A to 1G record the changes, the validation, and the known limits of each cycle. |
 
 ### Manual test list for the user
@@ -69,7 +69,7 @@ Read this section first.
 ## Terms
 
 - **UI**: the React application in `C:\ProjectsETF\TravelAgent\TravelAgent`.
-- **Middle tier**: the .NET 10 services in `C:\ProjectsETF\TravelAgentService\TravelAgentService`. Four now, five from R1.
+- **Middle tier**: the .NET 10 services in `C:\ProjectsETF\TravelAgentService\TravelAgentService`. Five services.
 - **Gateway**: the public YARP entry point on port `8080`.
 - **Operation**: one named UI action handled by one `IOperationHandler<TInput, TOutput>` class.
 - **Job**: one persisted research request and its execution lifecycle.
@@ -81,7 +81,7 @@ Read this section first.
 
 - Product: CoupleTravel AI. It is an enterprise research solution. The first domain is travel research for couples.
 - Two parts:
-  - Middle tier (this repository): `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It is a .NET 10 solution with four services: Gateway, Business Service, Database Service, External Gateway. R1 adds the Agent Service.
+  - Middle tier (this repository): `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It is a .NET 10 solution with five services: Gateway, Business Service, Agent Service, Database Service, External Gateway.
   - UI: `C:\ProjectsETF\TravelAgent\TravelAgent`. It is a React, Vite, TypeScript application with MVVM and feature modules (Discovery, Research, Rankings).
 - Start state: the two parts did not communicate. The UI used a mock service and browser local storage.
 - Main goal: align the data contract. The UI follows the middle tier.
@@ -164,8 +164,8 @@ Read this section first.
 - Backend contract file: `libraries/CoupleTravel.Contracts/Research.cs`.
 - Backend statuses: Queued, PreparingResearch, DiscoveringDestinations, CollectingSources, EvaluatingSources, RankingDestinations, Completed, Failed, Cancelled.
 - Operation handlers: `src/CoupleTravel.BusinessService/Operations/Operations.cs`.
-- Season fixture table: `src/CoupleTravel.BusinessService/Agents/Research/SeasonTable.cs`.
-- Ranking: `src/CoupleTravel.BusinessService/Agents/Ranking/DestinationRankingService.cs`. Destination weights: budget 25%, romance 25%, preferences 20%, season 10%, convenience 10%, confidence 10%.
+- Season fixture table: `src/CoupleTravel.AgentService/Agents/SeasonTable.cs`.
+- Ranking: `src/CoupleTravel.AgentService/Ranking/DestinationRankingService.cs`. Destination weights: budget 25%, romance 25%, preferences 20%, season 10%, convenience 10%, confidence 10%.
 - The mock research agent knows whole-country fixtures for `ID`, `TH`, `VN`, `JP`, `SG`, Bali specifically, and three fallback candidates for named places.
 - Gateway rate limit: 60 requests for each client IP each minute.
 - UI contract interface: `src/core/application/contracts.ts` (`TravelDiscoveryService`, `ResearchUpdates`). The UI wires adapters in `src/app/providers/composition.ts`.

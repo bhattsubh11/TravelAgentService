@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Starts or stops the CoupleTravel middle tier (four .NET services and PostgreSQL) with Docker Compose.
+Starts or stops the CoupleTravel middle tier (five .NET services and PostgreSQL) with Docker Compose.
 
 .DESCRIPTION
 Uses setup.ps1 for all Docker work. Creates missing local files from the examples.

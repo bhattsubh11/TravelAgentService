@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using CoupleTravel.Common;
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
-using CoupleTravel.BusinessService.Services;
+using CoupleTravel.AgentService.Application;
+using CoupleTravel.AgentService.Workers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
-namespace CoupleTravel.BusinessService.Tests;
+namespace CoupleTravel.AgentService.Tests;
 
 public sealed class WorkerTests
 {
@@ -55,7 +55,7 @@ public sealed class WorkerTests
         .AddScoped<JobContext>().BuildServiceProvider();
     private static ResearchWorker Worker(IServiceProvider provider, int timeout, int renew = 2) => new(
         provider.GetRequiredService<IServiceScopeFactory>(), Options.Create(new WorkerOptions { PollMilliseconds = 10, LeaseSeconds = 10, RenewSeconds = renew, JobTimeoutSeconds = timeout }),
-        Options.Create(new BusinessConcurrency { MaxConcurrentResearchJobs = 2 }), NullLogger<ResearchWorker>.Instance);
+        Options.Create(new AgentConcurrency { MaxConcurrentResearchJobs = 2 }), NullLogger<ResearchWorker>.Instance);
     private sealed class TestOrchestrator(int total, int delay) : ITravelAgentOrchestrator
     {
         public int Active, Peak, Finished;

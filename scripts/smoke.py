@@ -1,4 +1,4 @@
-"""Launch all four built services against a dedicated PostgreSQL database and exercise REST boundaries.
+"""Launch all five built services against a dedicated PostgreSQL database and exercise REST boundaries.
 Requires COUPLETRAVEL_SMOKE_POSTGRES; never uses paid providers. Processes are cleaned up on exit.
 """
 import json
@@ -12,7 +12,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts" / "smoke"
-PORTS = {"Gateway": 18080, "BusinessService": 18081, "DatabaseService": 18082, "ExternalGateway": 18083}
+PORTS = {"Gateway": 18080, "BusinessService": 18081, "DatabaseService": 18082, "ExternalGateway": 18083, "AgentService": 18084}
 processes = {}
 logs = []
 
@@ -90,7 +90,7 @@ def main():
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
     payload = {"country": "ID", "destination": "Bali", "budget": 2500, "currency": "USD", "durationDays": 7, "preferences": ["beaches", "quiet", "food"]}
     try:
-        for name in ["ExternalGateway", "DatabaseService", "BusinessService", "Gateway"]:
+        for name in ["ExternalGateway", "DatabaseService", "AgentService", "BusinessService", "Gateway"]:
             start(name, database)
         assert request("/internal/v1/jobs/claim", "POST", {})[0] == 404
         code, countries = request("/api/v1/countries")
@@ -116,8 +116,8 @@ def main():
         # Kill the actual worker process while a job owns a lease; the replacement must reclaim it.
         _, abandoned = request("/api/v1/research/jobs", "POST", payload)
         poll_job(abandoned["jobId"], lambda j: j["status"] == "CollectingSources")
-        stop("BusinessService", crash=True)
-        start("BusinessService", database)
+        stop("AgentService", crash=True)
+        start("AgentService", database)
         recovered = poll_job(abandoned["jobId"], lambda j: j["status"] in ["Completed","Failed"], timeout=35)
         assert recovered["status"] == "Completed" and recovered["attempt"] == 2, recovered
         # A terminal cancellation must remain cancelled after the workflow has time to finish.
@@ -132,7 +132,7 @@ def main():
         docs.mkdir(exist_ok=True)
         (docs / "openapi.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
         (ARTIFACTS / "sample-results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
-        print("PASS: four health checks; gateway isolation; validation; idempotency; complete ranked workflow; database restart; worker crash/lease recovery; cancellation; exported OpenAPI.")
+        print("PASS: five health checks; gateway isolation; validation; idempotency; complete ranked workflow; database restart; worker crash/lease recovery; cancellation; exported OpenAPI.")
     finally:
         for process in processes.values():
             if process.poll() is None:

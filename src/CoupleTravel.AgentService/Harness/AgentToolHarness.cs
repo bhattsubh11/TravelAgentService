@@ -1,9 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics;
-using CoupleTravel.BusinessService.Application;
+using CoupleTravel.AgentService.Application;
 using CoupleTravel.Common;
 using Microsoft.Extensions.Options;
-namespace CoupleTravel.BusinessService.Agents.Harness;
+namespace CoupleTravel.AgentService.Harness;
 
 public sealed record ToolMetadata(string Name, string Description, Type InputType, Type OutputType);
 public interface IAgentTool { ToolMetadata Metadata { get; } }
@@ -20,7 +20,7 @@ public sealed class AgentToolHarness : IDisposable
     private readonly ILogger<AgentToolHarness> logger;
     private int invocations;
     public AgentToolHarness(IEnumerable<IAgentTool> registered, IOptions<ToolOptions> limits,
-        IOptions<BusinessConcurrency> fanout, ILogger<AgentToolHarness> log)
+        IOptions<AgentConcurrency> fanout, ILogger<AgentToolHarness> log)
     {
         tools = registered.ToDictionary(t => t.Metadata.Name, StringComparer.Ordinal);
         options = limits.Value; logger = log;

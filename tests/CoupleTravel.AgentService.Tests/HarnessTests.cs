@@ -1,12 +1,12 @@
 using System.ComponentModel.DataAnnotations;
-using CoupleTravel.BusinessService.Agents.Harness;
-using CoupleTravel.BusinessService.Agents.Research;
-using CoupleTravel.BusinessService.Application;
+using CoupleTravel.AgentService.Harness;
+using CoupleTravel.AgentService.Agents;
+using CoupleTravel.AgentService.Application;
 using CoupleTravel.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
-namespace CoupleTravel.BusinessService.Tests;
+namespace CoupleTravel.AgentService.Tests;
 
 public sealed class HarnessTests
 {
@@ -23,7 +23,7 @@ public sealed class HarnessTests
         }
     }
     private static AgentToolHarness Harness(SearchTool tool, int limit = 100) => new([tool], Options.Create(new ToolOptions { MaxInvocationsPerJob = limit }),
-        Options.Create(new BusinessConcurrency { MaxParallelAgentsPerJob = 2 }), NullLogger<AgentToolHarness>.Instance);
+        Options.Create(new AgentConcurrency { MaxParallelAgentsPerJob = 2 }), NullLogger<AgentToolHarness>.Instance);
     [Fact]
     public async Task ContractsAndInvocationLimitsAreEnforced()
     {
@@ -38,7 +38,7 @@ public sealed class HarnessTests
     public async Task ParallelDestinationResearchIsBoundedAndAggregated()
     {
         var tool = new SearchTool();
-        var agent = new MockResearchAgent(Harness(tool), Options.Create(new BusinessConcurrency { MaxParallelDestinationsPerJob = 4 }));
+        var agent = new MockResearchAgent(Harness(tool), Options.Create(new AgentConcurrency { MaxParallelDestinationsPerJob = 4 }));
         var request = new ResearchRequest { Country = "ID", Destination = "Bali", Budget = 2000, DurationDays = 5, Preferences = ["beach"] };
         var batch = await agent.CollectAsync(request, await agent.DiscoverAsync(request, default), default);
         Assert.Equal(4, batch.Candidates.Count);

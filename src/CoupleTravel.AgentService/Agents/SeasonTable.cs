@@ -1,5 +1,5 @@
 using CoupleTravel.Contracts;
-namespace CoupleTravel.BusinessService.Agents.Research;
+namespace CoupleTravel.AgentService.Agents;
 
 // Fixed fixture table of good travel months for each country. Synthetic, not real climate data.
 public static class SeasonTable

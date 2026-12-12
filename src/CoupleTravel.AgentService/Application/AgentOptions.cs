@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
-namespace CoupleTravel.BusinessService.Application;
+namespace CoupleTravel.AgentService.Application;
 
-public sealed class BusinessConcurrency
+public sealed class AgentConcurrency
 {
     [Range(1, 32)] public int MaxConcurrentResearchJobs { get; init; } = 4;
     [Range(1, 16)] public int MaxParallelAgentsPerJob { get; init; } = 3;

@@ -1,12 +1,12 @@
 using System.Diagnostics.Metrics;
 using CoupleTravel.Common;
 using CoupleTravel.Contracts;
-using CoupleTravel.BusinessService.Application;
+using CoupleTravel.AgentService.Application;
 using Microsoft.Extensions.Options;
-namespace CoupleTravel.BusinessService.Services;
+namespace CoupleTravel.AgentService.Workers;
 
 public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerOptions> workerOptions,
-    IOptions<BusinessConcurrency> concurrency, ILogger<ResearchWorker> logger) : BackgroundService
+    IOptions<AgentConcurrency> concurrency, ILogger<ResearchWorker> logger) : BackgroundService
 {
     private readonly string workerId = Environment.MachineName + "-" + Guid.NewGuid().ToString("N");
     private long queued;
