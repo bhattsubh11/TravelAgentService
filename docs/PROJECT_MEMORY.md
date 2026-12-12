@@ -12,7 +12,7 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), not committed. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. |
 | Next cycle | R5 (note reader and search planner). Waiting for user approval. |
 | Code | Five services. A collection run stores search results for 11 countries. The weekly schedule is off. The default is mock. Research results are still mock and do not use stored content. |
 

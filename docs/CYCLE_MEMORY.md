@@ -435,7 +435,7 @@ Status: **Implemented and validated** (2026-12-12). Committed by the user as `ce
 
 ## 1L. Research Cycle R4 (Done): Storage and Weekly Collector
 
-Status: **Implemented and validated** (2026-12-13). Not committed.
+Status: **Implemented and validated** (2026-12-13). Committed by the user as `adfa3c1`.
 
 ### 1L.1 Decisions by the user (2026-12-13)
 
