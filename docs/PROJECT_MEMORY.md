@@ -12,7 +12,7 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), 2026-12-12. Not committed. |
+| Done | R0 (documents only), 2026-12-12. Committed as `038b0bc`. |
 | Next cycle | R1 (move the agents into the Agent Service; mock data, no behaviour change). |
 | Code | Four services. No research code changed yet. |
 

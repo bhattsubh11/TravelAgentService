@@ -284,7 +284,7 @@ Status: **Implemented and validated** (2026-12-12). Waiting for user sign-off.
 
 ## 1H. Research Cycle R0 (Done): Documents for Real Research
 
-Status: **Implemented** (2026-12-12). Waiting for user approval. Not committed.
+Status: **Implemented** (2026-12-12). The user committed it as `038b0bc`.
 Plan: [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md). Cycles R1 to R8 are in that file.
 
 ### 1H.1 Changes made
