@@ -12,7 +12,7 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), not committed. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. |
 | Next cycle | R4 (storage, weekly collector, country list). Waiting for user approval. Decide the safety country list first. |
 | Code | Five services. A gatekeeper checks user text. External Gateway can call Tavily. The default is mock. Research data is still mock. |
 

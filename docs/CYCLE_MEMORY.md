@@ -356,7 +356,7 @@ The CI workflow did not change. It builds and tests the whole solution and start
 
 ## 1J. Research Cycle R2 (Done): Gatekeeper and Structured Output
 
-Status: **Implemented and validated** (2026-12-12). Not committed. Waiting for user approval.
+Status: **Implemented and validated** (2026-12-12). Committed by the user as `ce543d5`.
 
 ### 1J.1 Changes made
 
@@ -397,7 +397,7 @@ Status: **Implemented and validated** (2026-12-12). Not committed. Waiting for u
 
 ## 1K. Research Cycle R3 (Done): Tavily Web Search
 
-Status: **Implemented and validated** (2026-12-12). Not committed. Waiting for user approval.
+Status: **Implemented and validated** (2026-12-12). Committed by the user as `ce543d5`.
 
 ### 1K.1 Changes made
 
