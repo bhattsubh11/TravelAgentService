@@ -11,9 +11,9 @@ Read this section first.
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | The user tests the application. After that, the user approves and the two repositories are committed. |
-| Git | The work of Cycles 1 to 6 is not committed in either repository. Do not discard the uncommitted changes. |
-| Commit scope | Do not include `docs/DEPLOYMENT_GUIDE.md` without the approval of the user. The assistant did not write it. |
+| Next step | Plan real research results. Start with a design cycle (providers, cost limit, no code). |
+| Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
+| Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
 | Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
 | Test counts | UI: 90 passed. Middle tier: 28 passed, 8 skipped. |
