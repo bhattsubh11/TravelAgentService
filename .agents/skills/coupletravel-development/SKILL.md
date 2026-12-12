@@ -144,6 +144,16 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 - Create a second database for `smoke.py`. Stop the container after the run.
 - `smoke.py` writes `docs/openapi.json` again. Check the difference.
 
-### 5.15 `setup.ps1 -Action check` Fails at the Database Step
-- Windows PowerShell 5.1 breaks the quoted SQL argument. The script also asks for `pgvector`, which the `postgres:18` image does not have.
-- **Status:** Not fixed. Use `docker compose ps` and `scripts/compose-smoke.ps1`.
+### 5.15 Windows PowerShell 5.1 Breaks Quoted Native Arguments
+- Windows PowerShell 5.1 does not escape double quotes in an argument to a native program. `psql` then got SQL text as many separate words.
+- `setup.ps1 -Action check` failed at the database step for this reason.
+- **Fix:**
+  1. Send the SQL to `psql` on standard input (`Invoke-Query` in `setup.ps1`).
+  2. Do not put double quotes in the `sh -c` command.
+- The `postgres:18` image does not have `pgvector`. No current feature uses it.
+- The check shows a warning for a missing `pgvector` and continues (user decision, 2026-12-12).
+- Change the warning to an error when vector search starts to use `pgvector`.
+
+### 5.16 Structured Output with the OpenAI SDK
+- With SDK `2.15.0`, use `ChatResponseFormat.CreateJsonSchemaFormat(name, schema, jsonSchemaIsStrict: true)`.
+- `MockLlmProvider` must return valid JSON for each schema name. Add an answer for each new schema (R5: planner and note reader).

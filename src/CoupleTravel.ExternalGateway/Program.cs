@@ -17,7 +17,8 @@ builder.Configuration.AddJsonFile(builder.Configuration["ExternalConfigPath"] ??
 builder.Services.AddOptions<OpenAiOptions>().BindConfiguration("OpenAI").ValidateDataAnnotations()
     .Validate(o => o.Mode == "Mock" || !string.IsNullOrWhiteSpace(o.ApiKey) && !string.IsNullOrWhiteSpace(o.Model),
         "OpenAI mode requires OpenAI:ApiKey and OpenAI:Model.").ValidateOnStart();
-builder.Services.AddOptions<SearchOptions>().BindConfiguration("WebSearch").ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddOptions<SearchOptions>().BindConfiguration("WebSearch").ValidateDataAnnotations()
+    .Validate(o => o.Mode == "Mock" || !string.IsNullOrWhiteSpace(o.ApiKey), "Tavily mode requires WebSearch:ApiKey.").ValidateOnStart();
 builder.Services.AddOptions<ExternalConcurrency>().BindConfiguration("Concurrency:ExternalGateway").ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddOptions<ProviderPolicyOptions>().BindConfiguration("ProviderPolicy").ValidateDataAnnotations().ValidateOnStart();
 builder.Services.AddSingleton<ProviderExecutor>();
@@ -27,12 +28,16 @@ builder.Services.AddSingleton<ChatClient>(sp =>
     return new(options.Model, new ApiKeyCredential(options.ApiKey), new OpenAIClientOptions
     {
         RetryPolicy = new ClientRetryPolicy(0),
-        NetworkTimeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<ProviderPolicyOptions>>().Value.TimeoutSeconds)
+        NetworkTimeout = TimeSpan.FromSeconds(sp.GetRequiredService<IOptions<ProviderPolicyOptions>>().Value.OpenAITimeoutSeconds)
     });
 });
 builder.Services.AddSingleton<ILlmProvider>(sp => sp.GetRequiredService<IOptions<OpenAiOptions>>().Value.Mode == "Mock"
     ? new MockLlmProvider() : new OpenAiProvider(sp.GetRequiredService<ChatClient>(), sp.GetRequiredService<IOptions<OpenAiOptions>>()));
-builder.Services.AddSingleton<IWebSearchProvider, MockWebSearchProvider>();
+builder.Services.AddSingleton<IWebSearchProvider>(sp => sp.GetRequiredService<IOptions<SearchOptions>>().Value.Mode == "Mock"
+    ? ActivatorUtilities.CreateInstance<MockWebSearchProvider>(sp)
+    // No redirects: the key goes to one fixed address. ProviderExecutor sets the time limit.
+    : ActivatorUtilities.CreateInstance<TavilySearchProvider>(sp, new HttpClient(new SocketsHttpHandler
+    { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) })));
 builder.Services.AddSingleton<IExternalContentProvider, DisabledContentProvider>();
 var app = builder.Build().UseServiceDefaults();
 app.Run();

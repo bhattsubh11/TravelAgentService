@@ -11,6 +11,15 @@ do {
 if ($status.status -ne 'Completed') { throw "Research did not complete: $($status.status)" }
 $result = Invoke-RestMethod "$base$($job.resultsUrl)"
 if ($result.destinations.Count -ne 4 -or !$result.isMock) { throw 'Unexpected mock results' }
+# The gatekeeper blocks a link in free text.
+$bad = @{ country='ID'; budget=2500; currency='USD'; durationDays=7; preferences=@('see www.example.com') } | ConvertTo-Json
+$rejected = Invoke-RestMethod "$base/api/v1/research/jobs" -Method Post -ContentType 'application/json' -Body $bad
+$deadline = (Get-Date).AddSeconds(60)
+do {
+    Start-Sleep -Milliseconds 250
+    $status = Invoke-RestMethod "$base$($rejected.statusUrl)"
+} while ($status.status -notin @('Completed','Failed','Cancelled') -and (Get-Date) -lt $deadline)
+if ($status.status -ne 'Failed' -or $status.errorCode -ne 'request_rejected') { throw "Gatekeeper did not reject: $($status.status) $($status.errorCode)" }
 docker compose exec -T gateway curl --fail --silent http://agent-service:8080/health
 if ($LASTEXITCODE -ne 0) { throw 'Agent DNS/health failed' }
 # Execute DNS and health requests inside the existing container; no internal host ports are needed.

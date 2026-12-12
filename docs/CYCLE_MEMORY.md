@@ -348,9 +348,88 @@ The CI workflow did not change. It builds and tests the whole solution and start
 
 | Limit | Detail |
 | --- | --- |
-| Full check script | `setup.ps1 -Action check` fails at the database step. The cause is older than R1 (skill file Section 5.15). |
+| Full check script | Fixed after R1 (2026-12-12). `setup.ps1 -Action check` passes against the running stack (skill file Section 5.15). |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` does not include the Agent Service. It was already out of date. |
 | Old setting name | A local override of `Concurrency:BusinessService` no longer has an effect. |
+
+---
+
+## 1J. Research Cycle R2 (Done): Gatekeeper and Structured Output
+
+Status: **Implemented and validated** (2026-12-12). Not committed. Waiting for user approval.
+
+### 1J.1 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Gatekeeper | New `AgentService/Agents/GatekeeperAgent.cs` (code layer and AI layer) and tool `llm.guard` (`Harness/GuardTool.cs`). The orchestrator calls it before research. |
+| Search queries | New `Agents/TravelTopics.cs`. The mock agent no longer copies `destination` or `preferences` into a query. New record `Place(Name, SearchName)`. |
+| Contract (internal) | `LlmRequest` has `Instructions` and `Schema`. Public DTOs and `docs/openapi.json` did not change. |
+| OpenAI adapter | Strict JSON schema output. A refusal or a cut-off answer is a provider failure. |
+| Mock model | Allows all text for the schema `guard_verdict`. |
+| Errors | `ResearchWorker` stores `request_rejected` or `downstream_unavailable`. |
+| Timeouts | AI only: `ProviderPolicy:OpenAITimeoutSeconds` `60`, `Tools:AiTimeoutSeconds` `70`, Agent Service client `80`. |
+| Smoke | `compose-smoke.ps1` also checks that a link is rejected. |
+| UI | `Research/Models/research.ts` has a message for `request_rejected`. |
+
+### 1J.2 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` | `58` passed, `8` skipped. |
+| `compose-smoke.ps1` | Passed (mock): 4 destinations, and the link request failed with `request_rejected`. |
+| UI | Type check, lint, `90` tests, and build passed. |
+| Paid API calls | Not run. |
+
+### 1J.3 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| AI layer not tried live | Tests use a stub for the AI answer. They prove the flow, not the judgement of the model. |
+| Mock mode | Attack text in plain words passes. Only the code layer blocks input. Mock mode sends no text to a model. |
+| Strict characters | A preference with `:` or `@` is rejected. |
+| Later checks | Checks of planner questions, page text, and AI notes start in R5. |
+| AI cost limit | Each job makes at most one check for each attempt, with at most 1,000 output tokens. No cost counter exists yet. R4 or R5 must add one for collection runs. |
+| Source IDs | Mock source links changed, because the query changed. Scores and order did not change. |
+
+---
+
+## 1K. Research Cycle R3 (Done): Tavily Web Search
+
+Status: **Implemented and validated** (2026-12-12). Not committed. Waiting for user approval.
+
+### 1K.1 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Adapter | New `ExternalGateway/Providers/WebSearch/TavilySearchProvider.cs`. A plain `HttpClient`, no redirects. |
+| Request | One basic search (one credit). Automatic parameters off. No answer, no full page text. Published date asked. |
+| Excluded sites | `reddit.com`, `linkedin.com`, `youtube.com`, `youtu.be`. The request names them, and the adapter removes them again. |
+| Response | Only `http` and `https` links. Title at most `300` characters, short text at most `1000`. `IsMock` is `false`. |
+| Errors | An error status becomes `ProviderFailure` with `Retry-After`. A network error gives `502`. An unreadable answer is not retried. The provider body is never logged or returned. |
+| Configuration | `WebSearch:Mode` is `Mock` (default) or `Tavily`. `Tavily` mode needs `WebSearch:ApiKey`, else the service does not start. The example file has the block. |
+| Mock warning | `MockResearchAgent` now states that only `example.com` links are synthetic. It adds a warning when a link is real. |
+| Contract | `docs/openapi.json` and the public DTOs did not change. |
+
+### 1K.2 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` | `72` passed, `9` skipped (7 database tests, 2 live tests). |
+| `compose-smoke.ps1` | Passed (mock) on rebuilt containers. |
+| Live search | Passed. One Tavily search for `Ubud travel guide` through a local External Gateway returned `5` real links. The user approved it. |
+| UI and database tests | Not run. The UI and the Database Service did not change. |
+
+### 1K.3 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| No monthly count | The stop at `1,000` searches needs storage in the Database Service (R4). Tavily itself refuses calls over the plan. That gives `provider_error`. |
+| Repeats | The live search returned two copies of one article and a comment feed page. R4 must remove repeats. |
+| Dates | Most live results had no published date. R4 must use the date of collection for the 180 day rule. |
+| Mixed data | In `Tavily` mode, a job shows real links with mock costs and scores. The results stay marked as mock. |
 
 ---
 

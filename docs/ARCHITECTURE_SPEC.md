@@ -1,7 +1,7 @@
 # Project Architecture Specification
 
 Purpose: this document defines the mandatory architecture rules for CoupleTravel AI across both repositories. Do not deviate from these rules without an approved update to this file and `docs/PROJECT_MEMORY.md`.
-Status: **APPROVED (Cycle 0 baseline, updated by research cycle R0 on 2026-12-12)**
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0 and R2 on 2026-12-12)**
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -46,10 +46,10 @@ This document states the target design. A rule with a cycle number applies from 
 | Cycle | Rule that starts to apply |
 | --- | --- |
 | R1 | Five services. Agent Service owns workers, agents, the tool harness, and ranking. |
-| R2 | Gatekeeper rules. Structured output from the OpenAI adapter. |
+| R2 | Gatekeeper rules for user free text. Structured output from the OpenAI adapter. |
 | R3 | Tavily adapter in the External Gateway. |
 | R4 | Stored content, collection runs, safety-based country list. |
-| R5 | Note reader and search planner. |
+| R5 | Note reader and search planner. Gatekeeper checks of planner questions, page text, and AI notes. |
 | R6 | Ranking from stored data. |
 | R7 | Research on demand. |
 | R8 | Data flags for real sources and estimates. |
@@ -143,7 +143,7 @@ Each .NET executable is independently buildable and deployable. Services share o
 The Agent Service holds these parts.
 
 1. **Tool allow-list:** Agents MUST invoke tools only through `AgentToolHarness`. The harness enforces input validation, per-job invocation budgets (`MaxInvocationsPerJob`), per-job concurrency (`MaxParallelAgentsPerJob`), tool timeouts, and structured telemetry. No shell, filesystem, or arbitrary URL crawling tools are permitted.
-   - The approved tools are `web.search`, `llm.guard`, `llm.plan`, and `llm.extract`. Today only `web.search` exists.
+   - The approved tools are `web.search`, `llm.guard`, `llm.plan`, and `llm.extract`. Today `web.search` and `llm.guard` exist.
    - The approved agents are `GatekeeperAgent`, `SearchPlannerAgent`, and `NoteExtractorAgent`.
 2. **Deterministic arithmetic:** LLMs or agents may extract facts and score normalized components in `[0, 1]`, but final scores (`0..100`) MUST be calculated deterministically in C# by `DestinationRankingService`:
    - `SourceWeights` (5 values summing to `1.0`): Preference `0.40`, Quality `0.20`, Credibility `0.20`, Freshness `0.10`, Budget `0.10`.
@@ -175,8 +175,15 @@ The Agent Service holds these parts.
 5. Code checks each AI note. The place MUST appear in the source text.
 6. If OpenAI does not answer, reject. Searches of stored data with no free text still work.
 7. Log each rejection with a reason and a job ID. Never log keys or full user text.
+8. A search query uses only code-made place names and fixed travel topic words. It MUST NOT copy user text.
+9. A preference that is exactly one fixed topic word is not free text. A request with no other text needs no AI call.
 
-Today the mock agent puts `destination` and `preferences` into the search query. R2 must end that.
+| Result | Job `errorCode` |
+| --- | --- |
+| Layer 1 or layer 2 rejects the text. | `request_rejected` |
+| The AI does not give a usable answer. | `downstream_unavailable` |
+
+Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner questions and page text start in R5, with their inputs.
 
 ### Collection (from R4)
 

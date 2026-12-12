@@ -1,6 +1,6 @@
 # UI and Middle-Tier Integration Specification
 
-Status: **APPROVED (Cycle 0 baseline, updated by research cycle R0 on 2026-12-12)**.
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0 and R2 on 2026-12-12)**.
 Style: ASD-STE100 (Simplified Technical English).
 Related files: [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md), [`docs/RESEARCH_PLAN.md`](RESEARCH_PLAN.md), [`docs/openapi.json`](openapi.json), [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md).
 
@@ -166,12 +166,18 @@ The public routes and the request fields do not change in this plan. The Gateway
 | Cycle | UI-visible change |
 | --- | --- |
 | R1 | None. Done. |
-| R2 | A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
+| R2 | Done. A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
+| R2 | If the AI check does not answer, the job fails with `errorCode = "downstream_unavailable"`. |
 | R7 | A search for a country with no data, or data older than 30 days, waits for a collection. The page asks the user to wait. |
 | R7 | If the budget is used up, or content is too little, the job fails with a clear message. |
 | R8 | Real sources are not mock. Estimates are marked. Update `Research.cs`, `docs/openapi.json`, and `schema.d.ts`. |
 
-The gatekeeper checks the free text fields (`destination`, `origin`, `preferences`) from R2.
+The gatekeeper checks the free text fields (`destination`, `origin`, `preferences`) from R2. The create route still returns `202`. The rejection shows on the job.
+
+| Text rule (R2) | Detail |
+| --- | --- |
+| Allowed | Letters of any script, numbers, spaces, and `, . ; ' " - & ( ) / + ! ? %` |
+| Rejected | Links, domain names, line breaks, and other symbols, for example `: < > { } @ # _`. |
 
 The plan does not define these items yet. The named cycle must define them.
 

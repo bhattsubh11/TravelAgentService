@@ -34,6 +34,42 @@ public sealed class ProviderTests
         Assert.Equal("interpreted", result.Text); Assert.False(result.IsMock);
     }
     [Fact]
+    public async Task StructuredOutputSendsTheSchemaAndInstructions()
+    {
+        var body = "";
+        using var http = new HttpClient(new StubHandler(async (request, ct) =>
+        {
+            body = await request.Content!.ReadAsStringAsync(ct);
+            return Completion("""{"role":"assistant","content":"{\"allowed\":true}"}""", "stop");
+        }));
+        var result = await Adapter(http).GenerateAsync(new("user data")
+        { Instructions = "judge only", Schema = new("verdict", """{"type":"object"}""") }, default);
+        Assert.Equal("""{"allowed":true}""", result.Text);
+        using var sent = System.Text.Json.JsonDocument.Parse(body);
+        var format = sent.RootElement.GetProperty("response_format");
+        Assert.Equal("json_schema", format.GetProperty("type").GetString());
+        Assert.Equal("verdict", format.GetProperty("json_schema").GetProperty("name").GetString());
+        Assert.True(format.GetProperty("json_schema").GetProperty("strict").GetBoolean());
+        Assert.Equal("system", sent.RootElement.GetProperty("messages")[0].GetProperty("role").GetString());
+        Assert.Contains("judge only", sent.RootElement.GetProperty("messages")[0].GetProperty("content").ToString());
+        Assert.False(sent.RootElement.TryGetProperty("tools", out _));
+    }
+    [Theory]
+    [InlineData("""{"role":"assistant","content":null,"refusal":"no"}""", "stop")]
+    [InlineData("""{"role":"assistant","content":"{\"allo"}""", "length")]
+    public async Task RefusedOrCutOffStructuredOutputFails(string message, string finish)
+    {
+        using var http = new HttpClient(new StubHandler((_, _) => Task.FromResult(Completion(message, finish))));
+        var failure = await Assert.ThrowsAsync<ProviderFailure>(() =>
+            Adapter(http).GenerateAsync(new("data") { Schema = new("verdict", """{"type":"object"}""") }, default));
+        Assert.Equal(502, failure.Status);
+    }
+    private static HttpResponseMessage Completion(string message, string finish) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent($$"""{"id":"c","object":"chat.completion","created":1700000000,"model":"test-model","choices":[{"index":0,"message":{{message}},"finish_reason":"{{finish}}"}]}""",
+            System.Text.Encoding.UTF8, "application/json")
+    };
+    [Fact]
     public async Task ThrottlingRespectsRetryAfterAndHidesProviderBody()
     {
         using var http = new HttpClient(new StubHandler((_, _) =>
@@ -91,7 +127,8 @@ public sealed class ProviderTests
     public async Task EndpointsValidateContractsAndDefaultToMocks()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> { ["OpenAI:Mode"] = "Mock" })));
+            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
+            { ["OpenAI:Mode"] = "Mock", ["WebSearch:Mode"] = "Mock" })));
         using var client = factory.CreateClient();
         var bad = await client.PostAsJsonAsync("/internal/v1/search/web", new { query = "", limit = 99 });
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
@@ -103,7 +140,7 @@ public sealed class ProviderTests
     }
     private static ProviderExecutor Executor(int max, int timeout = 5) => new(
         Options.Create(new ExternalConcurrency { MaxConcurrentOpenAIRequests = max }),
-        Options.Create(new ProviderPolicyOptions { TimeoutSeconds = timeout }));
+        Options.Create(new ProviderPolicyOptions { TimeoutSeconds = timeout, OpenAITimeoutSeconds = timeout }));
     private static OpenAiProvider Adapter(HttpClient http) => new(new ChatClient("test-model", new ApiKeyCredential("test-key"),
         new OpenAIClientOptions { Transport = new HttpClientPipelineTransport(http), RetryPolicy = new ClientRetryPolicy(0) }),
         Options.Create(new OpenAiOptions { Mode = "OpenAI", ApiKey = "test-key", Model = "test-model" }));

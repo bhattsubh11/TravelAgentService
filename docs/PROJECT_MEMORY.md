@@ -12,15 +12,17 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed on 2026-12-12. |
-| Next cycle | R2 (gatekeeper and structured output). Waiting for user approval. |
-| Code | Five services. Research data is still mock. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), not committed. |
+| Next cycle | R4 (storage, weekly collector, country list). Waiting for user approval. Decide the safety country list first. |
+| Code | Five services. A gatekeeper checks user text. External Gateway can call Tavily. The default is mock. Research data is still mock. |
 
 | Open point | Decide before |
 | --- | --- |
-| Result of the manual test below. The user did not report it before R1. | R2 |
+| Result of the manual test below. The user did not report it. | Public release |
+| R2 live check of the AI layer. Not run: it is a paid call. | R5 |
 | The list of countries left out for safety. | R4 |
-| Preferences: free typing, or a fixed list (suggested). The gatekeeper keeps free text out of search queries from R2. | R6 in the plan. R2 can need it earlier. |
+| `ARCHITECTURE_SPEC.md` 6A says search cost limits start in R3. The stored monthly count needs the Database Service. Approve that it starts in R4. | R4 |
+| Preferences: free typing, or a fixed list (suggested). R2 keeps free typing. Search queries use fixed topic words. | R6 |
 | How the page knows that a job waits for a collection. | R7 |
 | The job timeout is 300 seconds. Check that a new collection fits in it. | R7 |
 | Commercial or personal product (Tavily terms). | Public release |
@@ -29,12 +31,12 @@ Read this section first.
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | Research cycle R2. See the research tables above. |
+| Next step | Research cycle R4. See the research tables above. |
 | Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
 | Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
-| Test counts | UI: 90 passed. Middle tier: 29 passed, 8 skipped (database tests also passed on a disposable database). |
+| Test counts | UI: 90 passed. Middle tier: 72 passed, 9 skipped (database tests last ran in R1; R2 and R3 did not change the Database Service). |
 | Detail | `CYCLE_MEMORY.md` Sections 1A to 1G record the changes, the validation, and the known limits of each cycle. |
 
 ### Manual test list for the user
@@ -165,6 +167,8 @@ Read this section first.
 - Backend statuses: Queued, PreparingResearch, DiscoveringDestinations, CollectingSources, EvaluatingSources, RankingDestinations, Completed, Failed, Cancelled.
 - Operation handlers: `src/CoupleTravel.BusinessService/Operations/Operations.cs`.
 - Season fixture table: `src/CoupleTravel.AgentService/Agents/SeasonTable.cs`.
+- Web search adapter: `src/CoupleTravel.ExternalGateway/Providers/WebSearch/TavilySearchProvider.cs`. Setting `WebSearch:Mode` (`Mock` or `Tavily`).
+- Gatekeeper: `src/CoupleTravel.AgentService/Agents/GatekeeperAgent.cs`. Fixed topics: `Agents/TravelTopics.cs`.
 - Ranking: `src/CoupleTravel.AgentService/Ranking/DestinationRankingService.cs`. Destination weights: budget 25%, romance 25%, preferences 20%, season 10%, convenience 10%, confidence 10%.
 - The mock research agent knows whole-country fixtures for `ID`, `TH`, `VN`, `JP`, `SG`, Bali specifically, and three fallback candidates for named places.
 - Gateway rate limit: 60 requests for each client IP each minute.

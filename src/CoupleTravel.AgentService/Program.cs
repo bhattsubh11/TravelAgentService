@@ -26,11 +26,14 @@ builder.Services.AddHttpClient<IDatabaseServiceClient, DatabaseServiceClient>(c 
 builder.Services.AddHttpClient<IExternalGatewayClient, ExternalGatewayClient>(c =>
 {
     c.BaseAddress = new(builder.Configuration["Services:External"] ?? "http://external-gateway:8080/");
-    c.Timeout = TimeSpan.FromSeconds(35);
+    // Above the longest tool timeout (AI). The harness sets the shorter limit for each tool.
+    c.Timeout = TimeSpan.FromSeconds(80);
 }).AddHttpMessageHandler<JobCorrelationHandler>().AddHttpMessageHandler<CorrelationHandler>();
 builder.Services.AddScoped<IWebResearchService, WebResearchService>();
 builder.Services.AddScoped<IAgentTool, WebSearchTool>();
+builder.Services.AddScoped<IAgentTool, GuardTool>();
 builder.Services.AddScoped<AgentToolHarness>();
+builder.Services.AddScoped<IGatekeeperAgent, GatekeeperAgent>();
 builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
 builder.Services.AddScoped<IRankingAgent, MockRankingAgent>();
 builder.Services.AddScoped<IDestinationRankingService, DestinationRankingService>();

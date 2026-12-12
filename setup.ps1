@@ -137,6 +137,17 @@ function Show-Status {
     Invoke-Compose ps
 }
 
+function Invoke-Query($sql) {
+    # Windows PowerShell 5.1 breaks quoted native arguments. Send the SQL on stdin.
+    # Keep double quotes out of the sh command for the same reason.
+    $sql | & $script:DockerExe compose exec -T postgres `
+        sh -c 'PGPASSWORD=$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB -v ON_ERROR_STOP=1 -At'
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Database query failed with exit code $LASTEXITCODE."
+    }
+}
+
 function Check-Database {
     Write-Step "Checking PostgreSQL readiness"
 
@@ -145,25 +156,18 @@ function Check-Database {
 
     Write-Step "Checking database queries"
 
-    $sql = "SELECT current_database(), current_user;"
-
-    Invoke-Compose exec -T postgres `
-        sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "$1"' `
-        sh $sql
+    Invoke-Query "SELECT current_database(), current_user;"
 
     Write-Step "Checking pgvector"
 
-    $vectorQuery = "SELECT extversion FROM pg_extension WHERE extname = 'vector';"
+    $result = Invoke-Query "SELECT extversion FROM pg_extension WHERE extname = 'vector';"
 
-    $result = & $script:DockerExe compose exec -T postgres `
-        sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At -c "$1"' `
-        sh $vectorQuery
-
-    if ($LASTEXITCODE -ne 0 -or -not $result) {
-        throw "pgvector is not available or not enabled."
+    if ($result) {
+        Write-Host "pgvector version: $($result -join ', ')" -ForegroundColor Green
     }
-
-    Write-Host "pgvector version: $($result -join ', ')" -ForegroundColor Green
+    else {
+        Write-Host "WARNING: pgvector is not enabled. No current feature uses it." -ForegroundColor Yellow
+    }
 }
 
 function Test-Endpoint($url) {

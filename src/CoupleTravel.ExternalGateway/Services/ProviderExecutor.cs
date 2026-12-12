@@ -13,7 +13,7 @@ public sealed class ProviderExecutor(IOptions<ExternalConcurrency> concurrency, 
     {
         var gate = kind == ProviderKind.OpenAI ? llm : search;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(policy.Value.TimeoutSeconds));
+        timeout.CancelAfter(TimeSpan.FromSeconds(kind == ProviderKind.OpenAI ? policy.Value.OpenAITimeoutSeconds : policy.Value.TimeoutSeconds));
         var acquired = false;
         using var activity = Telemetry.Activities.StartActivity("provider." + kind);
         try

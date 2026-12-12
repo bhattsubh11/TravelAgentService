@@ -63,7 +63,7 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
                 try
                 {
                     await db.TransitionAsync(lease.Job.JobId, new(lease.LeaseToken, JobStatus.Failed,
-                    timeout.IsCancellationRequested ? "job_timeout" : "research_failed"), persistTimeout.Token);
+                    timeout.IsCancellationRequested ? "job_timeout" : ErrorCode(e)), persistTimeout.Token);
                 }
                 catch (Exception persistError) { logger.LogWarning("Could not persist failure: {ErrorType}", persistError.GetType().Name); }
             }
@@ -78,6 +78,12 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
             JobCorrelationHandler.Current.Value = null;
         }
     }
+    private static string ErrorCode(Exception e) => e switch
+    {
+        RequestRejectedException => "request_rejected",
+        GatekeeperUnavailableException => "downstream_unavailable",
+        _ => "research_failed"
+    };
     private async Task Heartbeat(IDatabaseServiceClient db, JobLease lease, CancellationTokenSource execution, CancellationToken ct)
     {
         try

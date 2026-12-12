@@ -3,13 +3,15 @@ using CoupleTravel.Contracts;
 using CoupleTravel.AgentService.Application;
 namespace CoupleTravel.AgentService.Orchestration;
 
-public sealed class TravelAgentOrchestrator(IDatabaseServiceClient database, IResearchAgent research, IRankingAgent ranking) : ITravelAgentOrchestrator
+public sealed class TravelAgentOrchestrator(IDatabaseServiceClient database, IGatekeeperAgent gatekeeper,
+    IResearchAgent research, IRankingAgent ranking) : ITravelAgentOrchestrator
 {
     public async Task ExecuteAsync(JobLease lease, CancellationToken ct)
     {
         var id = lease.Job.JobId;
         using var activity = Telemetry.Activities.StartActivity("research.workflow");
         activity?.SetTag("job.id", id);
+        await gatekeeper.CheckAsync(id, lease.Job.Request, ct);
         await Stage(JobStatus.DiscoveringDestinations);
         var destinations = await research.DiscoverAsync(lease.Job.Request, ct);
         await Stage(JobStatus.CollectingSources);

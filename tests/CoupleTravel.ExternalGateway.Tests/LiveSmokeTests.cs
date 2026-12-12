@@ -1,7 +1,9 @@
 using System.ClientModel;
 using CoupleTravel.Contracts;
 using CoupleTravel.ExternalGateway.Providers.OpenAI;
+using CoupleTravel.ExternalGateway.Providers.WebSearch;
 using CoupleTravel.ExternalGateway.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using OpenAI.Chat;
 using Xunit;
@@ -11,8 +13,25 @@ public sealed class LiveProviderFactAttribute : FactAttribute
 {
     public LiveProviderFactAttribute() { if (Environment.GetEnvironmentVariable("COUPLETRAVEL_LIVE_PROVIDER") != "1") Skip = "Paid smoke test requires explicit COUPLETRAVEL_LIVE_PROVIDER=1."; }
 }
+public sealed class LiveSearchFactAttribute : FactAttribute
+{
+    public LiveSearchFactAttribute() { if (Environment.GetEnvironmentVariable("COUPLETRAVEL_LIVE_SEARCH") != "1") Skip = "Live search uses one Tavily credit and requires explicit COUPLETRAVEL_LIVE_SEARCH=1."; }
+}
 public sealed class LiveSmokeTests
 {
+    [LiveSearchFact, Trait("Category", "LiveProvider")]
+    public async Task TavilyReturnsRealLinks()
+    {
+        var key = Environment.GetEnvironmentVariable("WebSearch__ApiKey") ?? throw new InvalidOperationException("WebSearch__ApiKey required");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var http = new HttpClient();
+        var provider = new TavilySearchProvider(http, Options.Create(new SearchOptions { Mode = "Tavily", ApiKey = key }),
+            NullLogger<TavilySearchProvider>.Instance);
+        var hits = (await provider.SearchAsync(new("Ubud travel guide"), timeout.Token)).Hits;
+        Assert.NotEmpty(hits);
+        Assert.All(hits, h => { Assert.False(h.IsMock); Assert.StartsWith("http", h.Url); });
+    }
+
     [LiveProviderFact, Trait("Category", "LiveProvider")]
     public async Task ConfiguredOpenAiModelResponds()
     {

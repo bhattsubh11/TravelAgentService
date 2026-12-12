@@ -5,7 +5,7 @@ using CoupleTravel.Common;
 using Microsoft.Extensions.Options;
 namespace CoupleTravel.AgentService.Harness;
 
-public sealed record ToolMetadata(string Name, string Description, Type InputType, Type OutputType);
+public sealed record ToolMetadata(string Name, string Description, Type InputType, Type OutputType, bool UsesAi = false);
 public interface IAgentTool { ToolMetadata Metadata { get; } }
 public interface IAgentTool<in TInput, TOutput> : IAgentTool
 {
@@ -34,7 +34,7 @@ public sealed class AgentToolHarness : IDisposable
             throw new ToolFailureException("tool_contract_mismatch");
         if (Interlocked.Increment(ref invocations) > options.MaxInvocationsPerJob) throw new ToolFailureException("tool_limit");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        timeout.CancelAfter(TimeSpan.FromSeconds(tool.Metadata.UsesAi ? options.AiTimeoutSeconds : options.TimeoutSeconds));
         var acquired = false;
         var started = Stopwatch.GetTimestamp();
         using var activity = Telemetry.Activities.StartActivity("tool." + name);

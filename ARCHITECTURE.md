@@ -92,7 +92,8 @@ stateDiagram-v2
 ### 4.1 Ports and Agents
 
 - `ITravelAgentOrchestrator` runs the sequential workflow stages.
-- `IResearchAgent` discovers candidate names and collects source evidence in bounded parallel branches (`MaxParallelDestinationsPerJob`).
+- `IGatekeeperAgent` checks the request before research starts (Section 4.2A).
+- `IResearchAgent` discovers places and collects source evidence in bounded parallel branches (`MaxParallelDestinationsPerJob`). Each `Place` has a display `Name` and a `SearchName`.
 - `IRankingAgent` ranks sources and builds ranked destination results.
 - `IDestinationRankingService` calculates deterministic weighted scores in C#.
 
@@ -100,7 +101,24 @@ stateDiagram-v2
 
 - When `request.Destination` is omitted, `MockResearchAgent` discovers whole-country fixture destinations for `ID`, `TH`, `VN`, `JP`, and `SG`. When `Destination` contains `"bali"`, it returns `Ubud`, `Uluwatu`, `Nusa Dua`, and `Sidemen`; otherwise it generates three regional fixtures.
 - `MockResearchAgent` calls `web.search` through `AgentToolHarness`, keeps valid `http`/`https` URLs, strips URL fragments, deduplicates sources by SHA-256 GUID, and computes a season score via `SeasonTable.Score(request.Country, request.DepartureDate)` (`0.9` best month, `0.6` adjacent month, `0.3` off-season, `0.5` neutral when `DepartureDate` is null).
+- A search query holds the `SearchName` and fixed topic words from `TravelTopics`. It never holds user free text. For an unknown `Destination`, the `SearchName` uses the country code.
 - If all branches fail or produce zero candidates, the job fails with `no_supported_destinations`.
+
+### 4.2A Gatekeeper
+
+`GatekeeperAgent` runs in the `PreparingResearch` stage. It is the only agent that reads `destination`, `origin`, and `preferences` as text.
+
+| Layer | Work |
+| --- | --- |
+| 1: code | Length, allowed characters, no links, country code shape. The Business Service checks the country allow-list. |
+| 2: AI | Tool `llm.guard`. Structured output `{ allowed, reason }`. The user text is data. The model gets no tools. |
+
+| Result | Job `errorCode` |
+| --- | --- |
+| A layer rejects the text. | `request_rejected` |
+| The AI does not give a usable answer. | `downstream_unavailable` |
+
+If all preferences are fixed topic words, and `destination` and `origin` are empty, there is no AI call. In mock mode the AI layer allows all text, so only layer 1 blocks input.
 
 ### 4.3 Tool Harness
 
@@ -161,7 +179,9 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 | `Worker` | `LeaseSeconds` / `RenewSeconds` | `60` / `15` |
 | `Worker` | `JobTimeoutSeconds` / `PollMilliseconds` | `300` / `1000` |
 | `Tools` | `TimeoutSeconds` / `MaxInvocationsPerJob` | `30` / `100` |
+| `Tools` | `AiTimeoutSeconds` | `70` |
 | `ProviderPolicy` | `TimeoutSeconds` / `MaxRetries` / `MaxRetryDelaySeconds` | `25` / `2` / `10` |
+| `ProviderPolicy` | `OpenAITimeoutSeconds` | `60` |
 
 - Startup validation requires `RenewSeconds * 2 < LeaseSeconds`, valid ranking weight arrays, and unique two-letter uppercase codes in `Countries:Supported`.
 - Internal HTTP reads and idempotent writes use `SafeRetry` (up to 2 retries with exponential backoff and jitter on connection failures or `502`/`503`/`504`). Job claims are never retried automatically.
@@ -185,7 +205,7 @@ This section comes from [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md). The ma
 
 ### 8.1 Services
 
-R1 built the five services. External Gateway calls a mock search provider until R3.
+R1 built the five services. R3 added the Tavily search adapter. The default search stays mock (`WebSearch:Mode`).
 
 ```mermaid
 flowchart LR
@@ -233,4 +253,4 @@ R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `C
 
 A hand-updated file holds arrivals from India by country and month, with the source link. It only moves searches toward rising countries.
 
-AI calls take more time than mock calls. R2 and R5 raise the 25, 30, and 35 second timeouts for AI calls only.
+AI calls take more time than mock calls. R2 set longer limits for AI calls only: provider `60`, tool `70`, and Agent Service HTTP client `80` seconds. Search keeps the `25` and `30` second limits.

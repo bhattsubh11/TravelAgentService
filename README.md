@@ -26,7 +26,7 @@ CoupleTravel AI is a .NET 10 middle tier with five independently deployable ASP.
 
 Research jobs run asynchronously. PostgreSQL stores all job state, evidence, and rankings. Database leases and fencing tokens recover abandoned jobs after a worker crash.
 
-The default workflow uses **mock research, mock source evidence, mock season scores, and mock cost estimates**. Every mock result sets `isMock: true`. Links to `example.com` are synthetic test fixtures, not verified travel citations. The official OpenAI adapter is implemented in External Gateway for the internal generation route. Live web search, LLM-driven research agents, live pricing, image agents, and vector search are future extensions.
+The default workflow uses **mock research, mock source evidence, mock season scores, and mock cost estimates**. Every mock result sets `isMock: true`. Links to `example.com` are synthetic test fixtures, not verified travel citations. The official OpenAI adapter is implemented in External Gateway for the internal generation route. External Gateway can also call the Tavily web search (Section 2). LLM-driven research agents, live pricing, image agents, and vector search are future extensions.
 
 ---
 
@@ -100,7 +100,30 @@ Configuration precedence (lowest to highest):
 3. Mounted Docker secret files under `/run/secrets` (for example `OpenAI__ApiKey`, `OpenAI__Model`, or `ConnectionStrings__Travel` in Database Service)
 4. Environment variables (`OpenAI__Mode`, `OpenAI__ApiKey`, `OpenAI__Model`)
 
-Note: setting `Mode=OpenAI` enables live calls only on the internal route `POST /internal/v1/llm/generate`. The default research workflow still uses the mock research agent and mock web search provider. Internal routes are never exposed through the Gateway.
+Note: with `Mode=OpenAI`, **each search with free text makes one paid call**. The gatekeeper uses it to check the text. The research data stays mock. Section 2.1 describes the web search. Internal routes are never exposed through the Gateway.
+
+---
+
+### 2.1 Configure web search (Tavily)
+
+The default is a mock search. For a live search, add this block to the same file:
+
+```json
+{
+  "WebSearch": {
+    "Mode": "Tavily",
+    "ApiKey": "YOUR_TAVILY_KEY"
+  }
+}
+```
+
+| Rule | Detail |
+| --- | --- |
+| Cost | Each search uses one Tavily credit. The free plan gives 1,000 each month. |
+| Current use | Research data is still mock. In Tavily mode, each job makes up to four searches and shows real links with mock costs and scores. |
+| Advice | Keep `Mode=Mock` for daily use and for `compose-smoke.ps1`, until stored research starts (cycle R4 and later). |
+| Excluded sites | `reddit.com`, `linkedin.com`, `youtube.com`, `youtu.be`. |
+| Monthly count | No counter exists yet. Check the use in the Tavily account. |
 
 ---
 
@@ -197,7 +220,7 @@ dotnet build CoupleTravel.sln --no-restore
 dotnet test CoupleTravel.sln --no-build
 ```
 
-Standard unit tests use mock provider transports and make zero paid OpenAI calls.
+Standard unit tests use mock provider transports. They make zero paid OpenAI calls and use zero Tavily credits.
 
 PostgreSQL integration tests skip automatically when `COUPLETRAVEL_TEST_POSTGRES` is not set. **Warning:** PostgreSQL integration tests truncate research tables. Always use a dedicated disposable database:
 
@@ -224,6 +247,15 @@ $env:OpenAI__ApiKey='YOUR_API_KEY'
 $env:OpenAI__Model='YOUR_ENABLED_MODEL'
 dotnet test tests/CoupleTravel.ExternalGateway.Tests --filter Category=LiveProvider
 Remove-Item Env:COUPLETRAVEL_LIVE_PROVIDER, Env:OpenAI__ApiKey, Env:OpenAI__Model
+```
+
+Optional live search test (opt-in only, one Tavily credit):
+
+```powershell
+$env:COUPLETRAVEL_LIVE_SEARCH='1'
+$env:WebSearch__ApiKey='YOUR_TAVILY_KEY'
+dotnet test tests/CoupleTravel.ExternalGateway.Tests --filter FullyQualifiedName~TavilyReturnsRealLinks
+Remove-Item Env:COUPLETRAVEL_LIVE_SEARCH, Env:WebSearch__ApiKey
 ```
 
 ---

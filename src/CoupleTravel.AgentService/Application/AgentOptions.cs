@@ -18,6 +18,7 @@ public sealed class WorkerOptions
 public sealed class ToolOptions
 {
     [Range(1, 300)] public int TimeoutSeconds { get; init; } = 30;
+    [Range(1, 300)] public int AiTimeoutSeconds { get; init; } = 70;
     [Range(1, 1000)] public int MaxInvocationsPerJob { get; init; } = 100;
 }
 

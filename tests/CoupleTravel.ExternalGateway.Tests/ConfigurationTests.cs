@@ -1,3 +1,5 @@
+using CoupleTravel.ExternalGateway.Providers;
+using CoupleTravel.ExternalGateway.Providers.WebSearch;
 using CoupleTravel.ExternalGateway.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -35,6 +37,23 @@ public sealed class ConfigurationTests
                 ["OpenAI:Model"] = ""
             })));
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
+    [Theory]
+    [InlineData("Tavily", "")]
+    [InlineData("Other", "key")]
+    public void InvalidSearchConfigurationFailsStartup(string mode, string key)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["WebSearch:Mode"] = mode, ["WebSearch:ApiKey"] = key })));
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
+    [Fact]
+    public void TavilyModeUsesTheTavilyAdapter()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["WebSearch:Mode"] = "Tavily", ["WebSearch:ApiKey"] = "fixture-key" })));
+        using var client = factory.CreateClient();
+        Assert.IsType<TavilySearchProvider>(factory.Services.GetRequiredService<IWebSearchProvider>());
     }
     [Fact]
     public void InvalidConcurrencyFailsStartup()

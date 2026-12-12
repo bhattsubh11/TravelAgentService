@@ -37,6 +37,21 @@ public sealed class WorkerTests
         await worker.StopAsync(default);
         Assert.Equal("job_timeout", Assert.Single(db.Failures).ErrorCode);
     }
+    [Theory]
+    [InlineData(true, "request_rejected")]
+    [InlineData(false, "downstream_unavailable")]
+    public async Task GatekeeperStopIsStoredWithItsErrorCode(bool rejected, string code)
+    {
+        var db = new WorkerDatabase(1);
+        var agent = new TestOrchestrator(1, 0)
+        { Failure = rejected ? new RequestRejectedException("link") : new GatekeeperUnavailableException() };
+        using var provider = Services(db, agent);
+        using var worker = Worker(provider, timeout: 5);
+        await worker.StartAsync(default);
+        await db.Failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(default);
+        Assert.Equal(code, Assert.Single(db.Failures).ErrorCode);
+    }
     [Fact]
     public async Task LeaseRevocationCancelsExecutionWithoutOverwritingTerminalStatus()
     {
@@ -59,12 +74,13 @@ public sealed class WorkerTests
     private sealed class TestOrchestrator(int total, int delay) : ITravelAgentOrchestrator
     {
         public int Active, Peak, Finished;
+        public Exception? Failure { get; init; }
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task ExecuteAsync(JobLease lease, CancellationToken ct)
         {
             var current = Interlocked.Increment(ref Active);
             int old; do { old = Peak; if (old >= current) break; } while (Interlocked.CompareExchange(ref Peak, current, old) != old);
-            try { await Task.Delay(delay, ct); }
+            try { await Task.Delay(delay, ct); if (Failure is not null) throw Failure; }
             finally { Interlocked.Decrement(ref Active); if (Interlocked.Increment(ref Finished) == total) Done.TrySetResult(); }
         }
     }

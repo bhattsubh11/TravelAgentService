@@ -2,10 +2,16 @@ using CoupleTravel.Contracts;
 namespace CoupleTravel.AgentService.Application;
 
 public interface ITravelAgentOrchestrator { Task ExecuteAsync(JobLease lease, CancellationToken ct); }
+// Throws RequestRejectedException or GatekeeperUnavailableException. Both stop the job.
+public interface IGatekeeperAgent { Task CheckAsync(Guid jobId, ResearchRequest request, CancellationToken ct); }
+public sealed class RequestRejectedException(string reason) : Exception("request_rejected") { public string Reason { get; } = reason; }
+public sealed class GatekeeperUnavailableException() : Exception("gatekeeper_unavailable");
+// Name is shown to the user. SearchName goes into search queries and never holds user free text.
+public sealed record Place(string Name, string SearchName);
 public interface IResearchAgent
 {
-    Task<IReadOnlyList<string>> DiscoverAsync(ResearchRequest request, CancellationToken ct);
-    Task<ResearchBatch> CollectAsync(ResearchRequest request, IReadOnlyList<string> destinations, CancellationToken ct);
+    Task<IReadOnlyList<Place>> DiscoverAsync(ResearchRequest request, CancellationToken ct);
+    Task<ResearchBatch> CollectAsync(ResearchRequest request, IReadOnlyList<Place> destinations, CancellationToken ct);
 }
 public sealed record ResearchBatch(IReadOnlyList<SourceEvidence> Sources, IReadOnlyList<CandidateDestination> Candidates, IReadOnlyList<string> Warnings);
 public interface IRankingAgent

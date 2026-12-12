@@ -16,6 +16,32 @@ Style: ASD-STE100 (Simplified Technical English).
 
 ---
 
+## Research Cycle R3 Verification (12 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Solution build | Passed (`0` warnings, `0` errors) |
+| Unit tests | `72` passed, `0` failed, `9` skipped |
+| Compose build and `scripts/compose-smoke.ps1` | Passed (mock) |
+| Live Tavily search (approved by the user) | Passed: one search returned `5` real links |
+| UI checks, database tests, `scripts/smoke.py` | Not run. The UI and the Database Service did not change. |
+| Paid OpenAI calls | Not run |
+
+---
+
+## Research Cycle R2 Verification (12 December 2026)
+
+| Check | Result |
+| --- | --- |
+| Solution build | Passed (`0` warnings, `0` errors) |
+| Unit tests | `58` passed, `0` failed, `8` skipped |
+| Compose build and `scripts/compose-smoke.ps1` | Passed (mock), including the rejected link request |
+| UI type check, lint, tests, build | Passed (`90` tests) |
+| Database tests and `scripts/smoke.py` | Not run. The Database Service did not change. |
+| Paid API calls | Not run |
+
+---
+
 ## Research Cycle R1 Verification (12 December 2026)
 
 Environment: Windows, .NET SDK `10.0.203`, Docker Engine `29.9.3`. Database runs used a temporary `postgres:18` container. It was removed after the run.
