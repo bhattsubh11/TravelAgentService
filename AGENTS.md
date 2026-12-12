@@ -11,9 +11,13 @@ Style: ASD-STE100 (Simplified Technical English).
    - [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) — architectural boundaries and invariants.
    - [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) — operations, routes, and UI payload contract.
 
+## Research Work (Real Search, Agents, Ranking)
+
+Follow [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md). When the user names that file and a cycle (R0 to R8), implement that cycle only, then validate and report. Ask before a paid API call or a commit. The plan adds a fifth service (Agent Service). R1 creates it. [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) states the cycle that starts each new rule.
+
 ## Core Rules
 
-1. **Do not deviate from `docs/ARCHITECTURE_SPEC.md`.** Keep the four middle-tier services isolated. Keep controllers thin over `IOperationHandler<TInput, TOutput>`.
+1. **Do not deviate from `docs/ARCHITECTURE_SPEC.md`.** Keep the middle-tier services isolated (four now, five from R1). Keep controllers thin over `IOperationHandler<TInput, TOutput>`.
 2. **Work one cycle at a time.** Implement one cycle, run validation, update `docs/openapi.json` (if contracts changed) and `docs/CYCLE_MEMORY.md` / `docs/PROJECT_MEMORY.md`, and wait for user approval before starting the next cycle.
 3. **Write all documentation in ASD-STE100.** Use short active sentences, tables, and consistent terms.
 4. **Protect data and secrets.** Never commit or log API keys or `.env` files. Never point destructive PostgreSQL tests (`COUPLETRAVEL_TEST_POSTGRES`, `COUPLETRAVEL_SMOKE_POSTGRES`) at a shared database.

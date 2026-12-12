@@ -1,6 +1,6 @@
 # CoupleTravel AI Middle-Tier Architecture
 
-Purpose: runtime architecture reference for the four .NET 10 middle-tier services. For mandatory cross-repository architectural invariants, see [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
+Purpose: runtime architecture reference for the .NET 10 middle-tier services. Sections 1 to 7 describe the code that runs now (four services). Section 8 describes the approved target (five services). For mandatory cross-repository architectural invariants, see [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -8,12 +8,13 @@ Style: ASD-STE100 (Simplified Technical English).
 | Document | Purpose |
 | --- | --- |
 | [`README.md`](README.md) | Setup, configuration, API usage, build, and test commands. |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the four middle-tier services (this file). |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Runtime design of the middle-tier services (this file). |
 | [`VALIDATION.md`](VALIDATION.md) | Verification results and environment limits. |
 | [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
 | [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
 | [`docs/PROJECT_MEMORY.md`](docs/PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status. |
 | [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) | Completed Cycle 0 record and step-by-step plan for Cycles 1 to 6. |
+| [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md) | Approved plan for real research (Cycles R0 to R8). |
 
 ---
 
@@ -173,3 +174,69 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 - **Secrets & errors:** Provider keys stay inside External Gateway. Database credentials stay inside Database Service. `ApiExceptionHandler` returns sanitized `ProblemDetails` codes with `correlationId` and never leaks raw exception messages or configuration.
 - **Observability:** Structured JSON logs include `CorrelationId` and `JobId`. OpenTelemetry traces and metrics use source/meter `CoupleTravel` and export via `OTEL_EXPORTER_OTLP_ENDPOINT` when configured.
 - **Authentication:** Not yet enabled. Before Internet exposure, add Gateway authentication, Business Service job-ownership checks, service-to-service authentication, and ingress TLS (tracked for Cycle 7).
+
+---
+
+## 8. Planned Design: Real Research (not yet built)
+
+This section comes from [`docs/RESEARCH_PLAN.md`](docs/RESEARCH_PLAN.md). The mandatory rules are in [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md).
+
+### 8.1 Services
+
+```mermaid
+flowchart LR
+    UI["React UI"] --> G["Gateway"]
+    G --> B["Business Service"]
+    B -- job --> D["Database Service"]
+    A["Agent Service"] -- claim --> D
+    D --> P[("PostgreSQL")]
+    A --> E["External Gateway"]
+    E --> T["Tavily"]
+    E --> O["OpenAI"]
+```
+
+| Service | Duty |
+| --- | --- |
+| Gateway | Public entry. No change. |
+| Business Service | Public operations, request checks, country rules. Delegates work through jobs. |
+| Agent Service (new, internal) | Workers, orchestration, tool harness, agents, collection, ranking. |
+| Database Service | Storage and the work queue. |
+| External Gateway | The only service that calls Tavily and OpenAI. |
+
+### 8.2 Folders in `src/CoupleTravel.AgentService`
+
+| Folder | Contents |
+| --- | --- |
+| `Workers/` | `ResearchWorker` (user jobs), `CollectionWorker` (weekly and manual runs) |
+| `Orchestration/` | Order of steps |
+| `Agents/` | `GatekeeperAgent`, `SearchPlannerAgent`, `NoteExtractorAgent` |
+| `Collection/` | Search, remove repeats, save, delete old |
+| `Ranking/` | Trend value and destination score (plain C#) |
+| `Harness/` | Tools `web.search`, `llm.guard`, `llm.plan`, `llm.extract`, with limits |
+
+### 8.3 What R1 moves
+
+| From | To |
+| --- | --- |
+| `BusinessService/Agents/` | `AgentService/` |
+| `BusinessService/Services/ResearchWorker.cs` | `AgentService/Workers/` |
+| Worker, tool, and ranking options | `AgentService/` |
+| `IDatabaseServiceClient` | Split: public job calls stay; worker calls move. |
+| `ServiceClient` base class | `libraries/CoupleTravel.Common` |
+
+R1 keeps mock data and the same behaviour.
+
+### 8.4 Collection run
+
+| Step | Who |
+| --- | --- |
+| Load known places and past questions. | Code |
+| Ask fixed trend questions for travellers from India. | Code |
+| List the places, each with its link. | AI (note reader) |
+| Choose places by trend value (recent mentions against earlier ones, user searches). | Code |
+| Write questions for unknown items. | AI (planner) |
+| Check, remove repeats, search, save, and record new items. | Code |
+
+A hand-updated file holds arrivals from India by country and month, with the source link. It only moves searches toward rising countries.
+
+AI calls take more time than mock calls. R2 and R5 raise the 25, 30, and 35 second timeouts for AI calls only.

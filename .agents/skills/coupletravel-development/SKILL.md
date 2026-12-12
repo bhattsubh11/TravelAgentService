@@ -19,6 +19,7 @@ Before you plan or edit files, read these documents in order:
 2. [docs/CYCLE_MEMORY.md](../../../docs/CYCLE_MEMORY.md) — completed work per cycle and the ordered plan for Cycles 1 to 6.
 3. [docs/ARCHITECTURE_SPEC.md](../../../docs/ARCHITECTURE_SPEC.md) — mandatory architectural invariants for both repositories.
 4. [docs/INTEGRATION_SPEC.md](../../../docs/INTEGRATION_SPEC.md) — operations, routes, headers, and UI-to-middle-tier field mappings.
+5. [docs/RESEARCH_PLAN.md](../../../docs/RESEARCH_PLAN.md) — for real search, agents, and ranking (Cycles R0 to R8).
 
 If the task prepares or modifies UI code in `C:\ProjectsETF\TravelAgent\TravelAgent`, also read [references/ui-handoff-guide.md](./references/ui-handoff-guide.md).
 
@@ -36,19 +37,24 @@ If the task prepares or modifies UI code in `C:\ProjectsETF\TravelAgent\TravelAg
    - Update the status table and `Last updated` date in `docs/PROJECT_MEMORY.md`.
    - Add any new technical lesson to Section 5 of this `SKILL.md`.
 5. **Stop at the validation gate** and wait for user approval before starting the next cycle.
+6. **Research cycles:** implement only the named cycle. Update the status column in `RESEARCH_PLAN.md`. Ask before a paid API call or a commit.
 
 ---
 
 ## 3. Architectural Non-Negotiables
 
 - **Gateway (`src/CoupleTravel.Gateway`)**: YARP routing, CORS, IP rate limiting, correlation IDs. No business logic, EF Core, or provider SDKs. Every new public route MUST be added explicitly to `src/CoupleTravel.Gateway/appsettings.json`.
+- **Agent Service (`src/CoupleTravel.AgentService`, from R1)**: Internal only. Owns workers, orchestration, the tool harness, agents, collection, and ranking. No public route, host port, EF Core, or provider SDK.
 - **Business Service (`src/CoupleTravel.BusinessService`)**:
   - Public actions MUST be implemented as `IOperationHandler<TInput, TOutput>` classes in `Operations/Operations.cs` and registered in `AddOperations()`.
   - Controllers MUST stay thin adapters that parse HTTP headers, invoke one operation handler, and format HTTP status codes (`202`, `200`, `204`, `400 ValidationProblemDetails`).
-  - No direct PostgreSQL access (`Npgsql` / `DbContext`) and no direct provider SDKs (`OpenAI`). Use `IDatabaseServiceClient` and `IExternalGatewayClient`.
+  - No direct PostgreSQL access (`Npgsql` / `DbContext`) and no direct provider SDKs (`OpenAI`). Use `IDatabaseServiceClient`.
+  - From R1, it does not run agents or call the External Gateway. It delegates work through jobs.
 - **Database Service (`src/CoupleTravel.DatabaseService`)**: Exclusive owner of PostgreSQL, EF Core migrations, row locks (`FOR UPDATE SKIP LOCKED`), leases, and fencing tokens.
 - **External Gateway (`src/CoupleTravel.ExternalGateway`)**: Exclusive owner of external SDKs, API keys, provider retries, and outbound semaphores.
-- **Ranking (`Agents/Ranking/DestinationRankingService.cs`)**: Final scores MUST be deterministic C# weighted sums (`SourceWeights` = 5 values summing to `1.0`; `DestinationWeights` = 6 values summing to `1.0`). Mock outputs MUST set `isMock: true`.
+- **Ranking (`DestinationRankingService.cs`; `BusinessService/Agents/Ranking/` now, `AgentService/Ranking/` from R1)**: Final scores MUST be deterministic C# weighted sums (`SourceWeights` = 5 values summing to `1.0`; `DestinationWeights` = 6 values summing to `1.0`). Mock outputs MUST set `isMock: true`.
+- **Gatekeeper (from R2)**: User free text reaches only the gatekeeper. See `ARCHITECTURE_SPEC.md` Section 6A.
+- **Paid calls**: Mock is the default mode. Live mode needs an explicit setting. Tests make no paid call.
 
 ---
 
@@ -59,7 +65,7 @@ All Markdown documents in this project MUST use Simplified Technical English (AS
 1. Start each document with a short header (`Purpose`, `Status`, `Related files`) and a **Terms** list when domain terms appear.
 2. Write short sentences (aim for 20 words or fewer). Use active voice and imperative verbs for instructions ("Run the build", not "The build should be executed").
 3. Use one term for one concept everywhere:
-   - **Middle tier** (the four .NET services), **UI** (the React app), **Gateway** (port 8080 entry point), **Job** (one research request and its state), **Operation** (one UI-callable action and its handler), **Mock** (synthetic test data).
+   - **Middle tier** (the .NET services; five from R1), **UI** (the React app), **Gateway** (port 8080 entry point), **Job** (one research request and its state), **Operation** (one UI-callable action and its handler), **Mock** (synthetic test data).
 4. Use Markdown tables for rules, routes, weights, settings, and decisions instead of long prose paragraphs.
 5. State facts accurately. Distinguish verified local checks from unverified container or paid-provider checks.
 

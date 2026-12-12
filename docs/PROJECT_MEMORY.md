@@ -8,10 +8,28 @@ Last updated: 2026-12-12
 
 Read this section first.
 
+**For research work, follow [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md).** The user approved it on 2026-12-12.
+
+| Research topic | State |
+| --- | --- |
+| Done | R0 (documents only), 2026-12-12. Not committed. |
+| Next cycle | R1 (move the agents into the Agent Service; mock data, no behaviour change). |
+| Code | Four services. No research code changed yet. |
+
+| Open point | Decide before |
+| --- | --- |
+| Result of the manual test below. | R1 |
+| The list of countries left out for safety. | R4 |
+| Preferences: free typing, or a fixed list (suggested). The gatekeeper keeps free text out of search queries from R2. | R6 in the plan. R2 can need it earlier. |
+| How the page knows that a job waits for a collection. | R7 |
+| The job timeout is 300 seconds. Check that a new collection fits in it. | R7 |
+| Commercial or personal product (Tavily terms). | Public release |
+| The product is now a general travel site, not couples only (user decision, 2026-12-12). The plan, the contract text, and the UI still say couples. Decide the replacement for the romance score (25%). | R5 (the note reader rates romance) |
+
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | Plan real research results. Start with a design cycle (providers, cost limit, no code). |
+| Next step | Research cycle R1. See the research tables above. |
 | Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
@@ -38,19 +56,20 @@ Read this section first.
 | Document | Purpose |
 | --- | --- |
 | [`README.md`](../README.md) | Setup, configuration, API usage, build, and test commands. |
-| [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Runtime design of the four middle-tier services. |
+| [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Runtime design of the middle-tier services. |
 | [`VALIDATION.md`](../VALIDATION.md) | Verification results and environment limits. |
 | [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md) | Mandatory architectural invariants across the UI and middle tier. |
 | [`docs/INTEGRATION_SPEC.md`](INTEGRATION_SPEC.md) | Operations, routes, payloads, and UI-to-middle-tier contract mapping. |
 | [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status (this file). |
 | [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md) | Record of Cycles 0 to 6 and the original plan. |
+| [`docs/RESEARCH_PLAN.md`](RESEARCH_PLAN.md) | Approved plan for real research (Cycles R0 to R8). |
 | [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md) | Workspace skill with workflow rules, lessons learned, and Windows build/test runbook. |
 | [`AGENTS.md`](../AGENTS.md) | Always-on workspace agent rules. |
 
 ## Terms
 
 - **UI**: the React application in `C:\ProjectsETF\TravelAgent\TravelAgent`.
-- **Middle tier**: the four .NET 10 services in `C:\ProjectsETF\TravelAgentService\TravelAgentService`.
+- **Middle tier**: the .NET 10 services in `C:\ProjectsETF\TravelAgentService\TravelAgentService`. Four now, five from R1.
 - **Gateway**: the public YARP entry point on port `8080`.
 - **Operation**: one named UI action handled by one `IOperationHandler<TInput, TOutput>` class.
 - **Job**: one persisted research request and its execution lifecycle.
@@ -62,7 +81,7 @@ Read this section first.
 
 - Product: CoupleTravel AI. It is an enterprise research solution. The first domain is travel research for couples.
 - Two parts:
-  - Middle tier (this repository): `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It is a .NET 10 solution with four services: Gateway, Business Service, Database Service, External Gateway.
+  - Middle tier (this repository): `C:\ProjectsETF\TravelAgentService\TravelAgentService`. It is a .NET 10 solution with four services: Gateway, Business Service, Database Service, External Gateway. R1 adds the Agent Service.
   - UI: `C:\ProjectsETF\TravelAgent\TravelAgent`. It is a React, Vite, TypeScript application with MVVM and feature modules (Discovery, Research, Rankings).
 - Start state: the two parts did not communicate. The UI used a mock service and browser local storage.
 - Main goal: align the data contract. The UI follows the middle tier.
@@ -101,6 +120,7 @@ Read this section first.
 | 18 | Docs style | ASD-STE100 for all documents. |
 | 19 | Destination weights | Six components: budget 25%, romance 25%, preferences 20%, season 10%, convenience 10%, confidence 10%. The total is 100%. |
 | 20 | Old documents | Rewrite README, ARCHITECTURE, and VALIDATION in ASD-STE100 after Cycle 0. |
+| 21 | Real research | Follow `RESEARCH_PLAN.md` (Tavily, OpenAI, Agent Service, C# score). Its Decisions table is final. |
 
 ## 4. Operations
 
@@ -110,7 +130,8 @@ Read this section first.
 
 - Authentication at the Gateway, job owner checks, secure service-to-service calls, TLS.
 - Backend image agent and `imageUrl`.
-- Real search, real language-model research, real prices, vector search.
+- Real search and real language-model research: now planned in `RESEARCH_PLAN.md`.
+- Real prices and vector search.
 - An envelope endpoint (`POST /api/v1/operations`), if needed.
 - Rewrite `README.md`, `ARCHITECTURE.md`, and `VALIDATION.md` in ASD-STE100. DONE on 2026-12-11.
 

@@ -1,8 +1,8 @@
 # UI and Middle-Tier Integration Specification
 
-Status: **APPROVED (Cycle 0 baseline)**.
+Status: **APPROVED (Cycle 0 baseline, updated by research cycle R0 on 2026-12-12)**.
 Style: ASD-STE100 (Simplified Technical English).
-Related files: [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md), [`docs/openapi.json`](openapi.json), [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md).
+Related files: [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md), [`docs/RESEARCH_PLAN.md`](RESEARCH_PLAN.md), [`docs/openapi.json`](openapi.json), [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md).
 
 Terms used in this document:
 - **UI**: the React application in `C:\ProjectsETF\TravelAgent\TravelAgent`.
@@ -71,7 +71,7 @@ Notes:
 2. The Gateway checks the origin and the rate limit. It adds a correlation ID. It sends the request to the Business Service.
 3. The Business Service validates the payload. It selects the handler for the operation.
 4. The handler reads or writes state through the Database Service. A handler never connects to PostgreSQL.
-5. The handler calls the External Gateway only for provider work, for example search or language models.
+5. A handler does not call a provider. It saves a job. A background worker does the provider work through the External Gateway. The worker is in the Business Service now and in the Agent Service from R1.
 6. The response returns in one standard format. Errors use ProblemDetails with an error code.
 
 ### 2.4 Internal design (recommended)
@@ -159,6 +159,30 @@ The UI uses these values without change:
 
 ---
 
+### 3.6 Real research behaviour (planned, R2 to R8)
+
+The public routes and the request fields do not change in this plan. The Gateway does not change.
+
+| Cycle | UI-visible change |
+| --- | --- |
+| R1 | None. |
+| R2 | A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
+| R7 | A search for a country with no data, or data older than 30 days, waits for a collection. The page asks the user to wait. |
+| R7 | If the budget is used up, or content is too little, the job fails with a clear message. |
+| R8 | Real sources are not mock. Estimates are marked. Update `Research.cs`, `docs/openapi.json`, and `schema.d.ts`. |
+
+The gatekeeper checks the free text fields (`destination`, `origin`, `preferences`) from R2.
+
+The plan does not define these items yet. The named cycle must define them.
+
+| Item | Define in |
+| --- | --- |
+| How the page knows that a job waits for a collection. | R7 |
+| Error codes for budget used up and too little content. | R7 |
+| Names of the estimate flags. | R8 |
+
+---
+
 ## 4. Changes required in the middle tier
 
 | Change | Detail |
@@ -221,8 +245,11 @@ Do the cycles in this order. Do not start a cycle before the previous cycle is a
 ## 8. Not in scope now
 
 - Backend image URLs and an image agent.
-- Real search, real language-model research, and real prices.
+- Real flight and hotel prices.
+- YouTube and Reddit content, user votes, and sign-in.
 - Vector search.
+
+Real search and language-model research are in scope. See [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md).
 
 ---
 

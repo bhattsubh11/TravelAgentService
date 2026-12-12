@@ -282,6 +282,35 @@ Status: **Implemented and validated** (2026-12-12). Waiting for user sign-off.
 
 ---
 
+## 1H. Research Cycle R0 (Done): Documents for Real Research
+
+Status: **Implemented** (2026-12-12). Waiting for user approval. Not committed.
+Plan: [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md). Cycles R1 to R8 are in that file.
+
+### 1H.1 Changes made
+
+| File | What changed |
+| --- | --- |
+| `docs/ARCHITECTURE_SPEC.md` | Added the rollout table, the Agent Service, the new topology and ownership rules, score sources, and Section 6A (gatekeeper, collection, cost). |
+| `ARCHITECTURE.md` | Kept the current design. Added Section 8 (target design). |
+| `docs/INTEGRATION_SPEC.md` | Added Section 3.6 (UI-visible changes). Corrected flow step 5. Updated Section 8. |
+| `AGENTS.md` | Removed the temporary priority note. Four services now, five from R1. |
+| `.agents/skills/coupletravel-development/SKILL.md` | Added the plan to the reading list, the Agent Service rules, and the research cycle rule. |
+| `docs/PROJECT_MEMORY.md`, `docs/RESEARCH_PLAN.md` | Updated the state, the open points, and the R0 status. |
+
+### 1H.2 Validation
+
+- The done condition is "The documents agree". The assistant searched the edited files for old statements.
+- No code, contract, or route changed. No build, test, or smoke run was necessary. `docs/openapi.json` did not change.
+
+### 1H.3 Known limits
+
+- `README.md` and `VALIDATION.md` describe the four current services. R1 must update them.
+- `docs/DEPLOYMENT_GUIDE.md` was already out of date. R0 did not edit it.
+- The specification states rules that the code does not follow yet. Its rollout table names the cycle for each rule.
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
 
 > This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.
