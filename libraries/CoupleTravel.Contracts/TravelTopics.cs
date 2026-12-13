@@ -1,6 +1,6 @@
-namespace CoupleTravel.AgentService.Agents;
+namespace CoupleTravel.Contracts;
 
-// Fixed travel topics. Search queries use these words in place of the user's preference text.
+// Fixed travel topics. A preference must name one. Search queries and stored tags use these words.
 public static class TravelTopics
 {
     private static readonly (string Topic, string[] Words)[] Topics =

@@ -22,6 +22,8 @@ public sealed class CollectionController(CollectionRepository collection) : Cont
     public Task<SavedNotes> Notes(Guid runId, SaveNotes command, CancellationToken ct) => collection.SaveNotesAsync(runId, command, ct);
     [HttpGet("knowledge/{country}")]
     public Task<CountryKnowledge> Knowledge(string country, CancellationToken ct) => collection.KnowledgeAsync(country, ct);
+    [HttpGet("content/{country}")]
+    public Task<CountryContent> Content(string country, CancellationToken ct) => collection.ContentAsync(country, ct);
     [HttpPost("searches/reserve")]
     public Task<SearchReservation> Reserve(CancellationToken ct) => collection.ReserveSearchAsync(ct);
     [HttpPost("searches/release")]

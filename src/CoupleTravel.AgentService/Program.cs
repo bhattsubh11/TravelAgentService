@@ -56,8 +56,12 @@ builder.Services.AddScoped<AgentToolHarness>();
 builder.Services.AddScoped<IGatekeeperAgent, GatekeeperAgent>();
 builder.Services.AddScoped<NoteExtractorAgent>();
 builder.Services.AddScoped<SearchPlannerAgent>();
-builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
-builder.Services.AddScoped<IRankingAgent, MockRankingAgent>();
+// An unknown mode stops the service at startup.
+var research = builder.Configuration.GetSection("Research").Get<ResearchOptions>() ?? new();
+if (!Enum.IsDefined(research.Mode)) throw new InvalidOperationException("Research:Mode must be Mock or Stored.");
+if (research.Mode == ResearchMode.Stored) builder.Services.AddScoped<IResearchAgent, StoredResearchAgent>();
+else builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
+builder.Services.AddScoped<IRankingAgent, RankingAgent>();
 builder.Services.AddScoped<IDestinationRankingService, DestinationRankingService>();
 builder.Services.AddScoped<ITravelAgentOrchestrator, TravelAgentOrchestrator>();
 builder.Services.AddScoped<JobContext>();

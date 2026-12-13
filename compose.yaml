@@ -31,6 +31,7 @@ services:
       Services__Database: http://database-service:8080/
       Services__External: http://external-gateway:8080/
       Collection__Enabled: ${COLLECTION_ENABLED:-false}
+      Research__Mode: ${RESEARCH_MODE:-Mock}
     depends_on:
       database-service: { condition: service_healthy }
       external-gateway: { condition: service_healthy }

@@ -82,6 +82,7 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
     {
         RequestRejectedException => "request_rejected",
         GatekeeperUnavailableException => "downstream_unavailable",
+        TooLittleContentException => "too_little_content",
         _ => "research_failed"
     };
     private async Task Heartbeat(IDatabaseServiceClient db, JobLease lease, CancellationTokenSource execution, CancellationToken ct)

@@ -12,7 +12,7 @@ if ($status.status -ne 'Completed') { throw "Research did not complete: $($statu
 $result = Invoke-RestMethod "$base$($job.resultsUrl)"
 if ($result.destinations.Count -ne 4 -or !$result.isMock) { throw 'Unexpected mock results' }
 # The gatekeeper blocks a link in free text.
-$bad = @{ country='ID'; budget=2500; currency='USD'; durationDays=7; preferences=@('see www.example.com') } | ConvertTo-Json
+$bad = @{ country='ID'; destination='see www.example.com'; budget=2500; currency='USD'; durationDays=7; preferences=@('quiet') } | ConvertTo-Json
 $rejected = Invoke-RestMethod "$base/api/v1/research/jobs" -Method Post -ContentType 'application/json' -Body $bad
 $deadline = (Get-Date).AddSeconds(60)
 do {

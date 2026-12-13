@@ -185,6 +185,21 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
         return new(notes.Count);
     }
 
+    // Stored content of one country for the ranking. Mock data never counts here.
+    public async Task<CountryContent> ContentAsync(string country, CancellationToken ct)
+    {
+        if (!IsCountry(country)) throw new ApiException(400, "invalid_collection");
+        var rows = await db.PlaceNotes.AsNoTracking().Where(x => x.Country == country && !x.IsMock)
+            .OrderBy(x => x.PlaceKey).ThenBy(x => x.ItemId).ToListAsync(ct);
+        var ids = db.PlaceNotes.Where(x => x.Country == country && !x.IsMock).Select(x => x.ItemId);
+        var items = await db.ContentItems.AsNoTracking().Where(x => ids.Contains(x.Id)).OrderBy(x => x.UrlKey)
+            .Select(x => new RankingItem(x.Id, x.Url, x.Title, x.Snippet, x.PublishedAt, x.FirstSeenAt, x.LastSeenAt))
+            .ToListAsync(ct);
+        return new(items, rows.Select(n => new PlaceNote(n.ItemId, n.Place, n.PlaceKey,
+            JsonSerializer.Deserialize<List<string>>(n.TagsJson)!, n.Romance, n.DailyCostUsd,
+            JsonSerializer.Deserialize<List<int>>(n.MonthsJson)!, n.IsMock)).ToList());
+    }
+
     // Known places and past questions for the planner. User text is only compared here; it never leaves.
     public async Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct)
     {

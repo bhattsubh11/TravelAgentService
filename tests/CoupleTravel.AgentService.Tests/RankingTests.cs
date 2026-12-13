@@ -29,7 +29,7 @@ public sealed class RankingTests
         var id = Guid.NewGuid();
         var source = new SourceEvidence(id, "A", "Fixture", "https://example.com/a", "Mock", DateTimeOffset.UtcNow, true, new(1, 1, 1, 1, 1));
         CandidateDestination Candidate(string name) => new(name, 100, "USD", new(1, 1, 1, 1, 1, 1), [id], true);
-        var agent = new MockRankingAgent(ranking);
+        var agent = new RankingAgent(ranking);
         var results = agent.RankDestinations(Guid.NewGuid(), new([source], [Candidate("B"), Candidate("A")], []));
         Assert.Equal(["A", "B"], results.Destinations.Select(d => d.Name));
         Assert.All(results.Destinations, d => Assert.Equal(id, Assert.Single(d.Evidence).Id));
@@ -49,7 +49,7 @@ public sealed class RankingTests
     {
         var id = Guid.NewGuid();
         var source = new SourceEvidence(id, "A", "Fixture", "https://example.com/a", "Mock", DateTimeOffset.UtcNow, true, new(1, 1, 1, 1, 1));
-        var results = new MockRankingAgent(ranking).RankDestinations(Guid.NewGuid(),
+        var results = new RankingAgent(ranking).RankDestinations(Guid.NewGuid(),
             new([source], [new("A", 100, "USD", new(1, 1, 1, 1, 1, .9), [id], true)], []));
         var explanation = results.Destinations[0].Explanation;
         Assert.False(string.IsNullOrWhiteSpace(explanation.Summary));

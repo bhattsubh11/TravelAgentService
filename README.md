@@ -121,7 +121,7 @@ The default is a mock search. For a live search, add this block to the same file
 | --- | --- |
 | Cost | Each search uses one Tavily credit. The free plan gives 1,000 each month. |
 | Current use | Research data is still mock. In Tavily mode, each job makes up to four searches and shows real links with mock costs and scores. |
-| Advice | Keep `Mode=Mock` for daily use and for `compose-smoke.ps1`. Research results do not use stored content until cycle R6. |
+| Advice | Keep `Mode=Mock` for daily use and for `compose-smoke.ps1`. Research results use stored content only with `RESEARCH_MODE=Stored` (Section 2.3). |
 | Excluded sites | `reddit.com`, `linkedin.com`, `youtube.com`, `youtu.be`. |
 | Monthly count | The Database Service counts live searches and stops at `1,000` each month. It does not count searches made outside this system. |
 
@@ -147,6 +147,15 @@ The answer shows the status and the counts. To run one country in Windows PowerS
 ```powershell
 docker compose exec -T agent-service curl --silent -H 'Content-Type: application/json' -d '{\"countries\":[\"TH\"]}' http://localhost:8080/internal/v1/collection/runs
 ```
+
+### 2.3 Results from stored content
+
+| `RESEARCH_MODE` in `.env` | Result of a search |
+| --- | --- |
+| `Mock` (default) | Sample places, costs, and scores. |
+| `Stored` | Places that live collection runs saved. Mock content never counts. No search and no AI call for the ranking. |
+
+Run a live collection before you use `Stored`. It costs Tavily credits and OpenAI calls. Without content, a job fails with `too_little_content`. After a change of `.env`, start the stack again.
 
 ---
 
@@ -176,11 +185,12 @@ Send all UI requests to the Gateway. The default allowed CORS origin is `http://
 
 - `country`: required two-letter uppercase code (`ID`, `TH`, `VN`, `JP`, `SG` by default). Unsupported codes return `400` (`"Country not supported."`).
 - `destination`: optional place or region (`2..120` characters). Omit it to research the whole country.
-- `budget`: total trip budget for the couple in the three-letter ISO 4217 `currency`.
+- `budget`: total trip budget for all travellers in the three-letter ISO 4217 `currency`.
 - `durationDays`: trip length in days (`1..90`).
 - `departureDate`: optional date (`YYYY-MM-DD`, must not be in the past). Used for the `season` ranking component.
 - `origin`: optional departure city (`<= 120` characters).
-- `preferences`: `1..20` non-empty strings (`<= 100` characters each).
+- `travellers`: optional (`1..20`, default `1`).
+- `preferences`: `1..20` topics of the fixed list: `romance`, `beach`, `nature`, `adventure`, `luxury`, `culture`, `food`, `wellness`, `quiet`, `mountains`, `nightlife`, `shopping`, `wildlife`, `budget`.
 
 ```http
 POST http://localhost:8080/api/v1/research/jobs
@@ -196,7 +206,8 @@ X-Correlation-ID: my-travel-request
   "durationDays": 7,
   "departureDate": "2027-03-15",
   "origin": "Kolkata",
-  "preferences": ["beaches", "quiet", "food"]
+  "travellers": 2,
+  "preferences": ["beach", "quiet", "food"]
 }
 ```
 

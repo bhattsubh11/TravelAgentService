@@ -170,3 +170,7 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.19 AI Calls in a Collection Run
 - A run calls the AI from R5. `compose-smoke.ps1` skips the run when `OpenAI:Mode` or the search mode is live.
 - A raw string that interpolates JSON fails with `CS9007` on many closing braces. Use `Replace` on a plain raw string.
+
+### 5.20 Vitest Fails with a Lower-Case Drive Letter
+- A run from `c:\...` or `/c/...` failed with `Vitest failed to find the current suite`. No test ran.
+- **Fix:** In PowerShell, run `Set-Location C:\ProjectsETF\TravelAgent\TravelAgent` (capital `C`), then `npm test`.

@@ -180,6 +180,24 @@ public sealed class CollectionTests : IAsyncLifetime
         Assert.Empty(await after.PlaceNotes.ToListAsync());
     }
 
+    [PostgresFact]
+    public async Task RankingContentHoldsNoMockData()
+    {
+        var lease = (await Start())!;
+        await Save(lease, Item("real"), Item("fake", mock: true), Item("unread"));
+        var items = (await Unread()).ToDictionary(i => i.Title, i => i.ItemId);
+        await SaveNotes(lease, [items["real"], items["fake"]], [],
+            Note(items["real"], "Krabi"), Note(items["fake"], "Krabi", mock: true));
+        await using var db = Context();
+        var content = await Repository(db).ContentAsync("TH", default);
+        Assert.Equal("real", Assert.Single(content.Items).Title);
+        var note = Assert.Single(content.Notes);
+        Assert.Equal(("Krabi", 40m), (note.Place, note.DailyCostUsd));
+        Assert.Equal(["beach"], note.Tags);
+        Assert.Equal([11, 12], note.Months);
+        Assert.Empty((await Repository(db).ContentAsync("JP", default)).Notes);
+    }
+
     private sealed class FakeClock : TimeProvider
     {
         private DateTimeOffset now = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);

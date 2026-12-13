@@ -373,6 +373,7 @@ public sealed class CollectorTests
             Blocked.AddRange(request.BlockedItemIds);
             return Task.FromResult(new SavedNotes(request.Notes.Count));
         }
+        public Task<CountryContent> ContentAsync(string country, CancellationToken ct) => throw new NotSupportedException();
         public Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct) => Task.FromResult(new CountryKnowledge(
             Notes.GroupBy(n => n.Place).Select(g => new KnownPlace(g.Key, [DateTimeOffset.UtcNow], 0)).ToList(), PastQuestions));
         public Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun request, CancellationToken ct)

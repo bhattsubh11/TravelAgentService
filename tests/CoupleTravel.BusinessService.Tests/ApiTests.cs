@@ -37,6 +37,12 @@ public sealed class ApiTests
         var past = await client.PostAsJsonAsync("/api/v1/research/jobs", new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, DepartureDate = new(2020, 1, 1), Preferences = ["beaches"] });
         Assert.Equal(HttpStatusCode.BadRequest, past.StatusCode);
         Assert.Equal(0, db.Created);
+        // A preference must be a fixed topic, and the traveller count has limits.
+        var freeText = await client.PostAsJsonAsync("/api/v1/research/jobs", new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, Preferences = ["sunsets"] });
+        Assert.Equal(HttpStatusCode.BadRequest, freeText.StatusCode);
+        Assert.Contains("Preferences", await freeText.Content.ReadAsStringAsync());
+        var crowd = await client.PostAsJsonAsync("/api/v1/research/jobs", new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, Travellers = 21, Preferences = ["beach"] });
+        Assert.Equal(HttpStatusCode.BadRequest, crowd.StatusCode);
         var valid = new ResearchRequest { Country = "ID", Budget = 2000, DurationDays = 7, DepartureDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)), Preferences = ["beaches"] };
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync("/api/v1/research/jobs", valid with { Destination = "Bali" })).StatusCode);
         db.Created = 0;

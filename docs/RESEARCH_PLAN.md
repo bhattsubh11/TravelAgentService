@@ -1,7 +1,7 @@
 # Research plan: real research for CoupleTravel AI
 
 Purpose: this file is the approved plan for real research. Each cycle runs in its own tab.
-Status: **APPROVED** by the user on 2026-12-12. R0 to R5 are done.
+Status: **APPROVED** by the user on 2026-12-12. R0 to R6 are done.
 Related files: [`AGENTS.md`](../AGENTS.md), [`PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md).
 
 ## Terms
@@ -52,6 +52,8 @@ Ask before any paid API call and before any commit.
 | Stored data | Title, link, short text, dates, our notes. No full articles. No author names. |
 | Old data | Delete items older than 180 days, only after a successful run. |
 | Final score | C# formula. AI extracts facts and ratings only. |
+| Travellers | The form asks for `1` to `20` travellers, default `1`. The budget covers all of them (decided 2026-12-13). |
+| Preferences | A fixed list of 14 topics. No free typing (decided 2026-12-13). |
 | Default mode | Mock. Live mode needs an explicit setting. Tests make no paid call. |
 | UI edits | The assistant edits `C:\ProjectsETF\TravelAgent\TravelAgent` directly. |
 
@@ -153,7 +155,7 @@ At most 2 of the 4 workers may serve jobs that need a new collection.
 | R3 | Tavily in the External Gateway. | One live search returns real links. | Done (2026-12-12) |
 | R4 | Storage, weekly collector with fixed questions, country list. | A run stores items. A failed run deletes nothing. | Done (2026-12-13) |
 | R5 | Note reader and search planner. | Each note points to a stored item. Invented places are rejected. | Done (2026-12-13) |
-| R6 | Ranking formula. Search reads stored data. | Same data and input give the same order. | Not started |
+| R6 | Ranking formula. Search reads stored data. | Same data and input give the same order. | Done (2026-12-13) |
 | R7 | Research on demand and the wait screen. | A new country waits, then shows results. The next search is immediate. | Not started |
 | R8 | UI and data flags. | Real sources are not mock. Estimates are marked. | Not started |
 | Later | Real flight and hotel prices, YouTube, Reddit, user votes, sign-in. | New plan. | Not started |
@@ -189,10 +191,8 @@ Notes:
 
 | Point | Decide before |
 | --- | --- |
-| Preferences: free typing, or a fixed list (suggested) | R6 |
 | Commercial or personal product (Tavily terms mention "internal business purposes") | Public release |
 | General travel site (decided 2026-12-12): the romance score stays for now (user decision, 2026-12-13). Replacement for it and for couples wording. Stored places must then be read again. | Public release |
-| The note reader gives a daily cost for one traveller. The budget is for the couple. | R6 |
 
 ## Verification in each cycle
 

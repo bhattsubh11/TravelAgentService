@@ -53,6 +53,18 @@ public sealed class WorkerTests
         Assert.Equal(code, Assert.Single(db.Failures).ErrorCode);
     }
     [Fact]
+    public async Task TooLittleContentIsStoredWithItsErrorCode()
+    {
+        var db = new WorkerDatabase(1);
+        var agent = new TestOrchestrator(1, 0) { Failure = new TooLittleContentException() };
+        using var provider = Services(db, agent);
+        using var worker = Worker(provider, timeout: 5);
+        await worker.StartAsync(default);
+        await db.Failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(default);
+        Assert.Equal("too_little_content", Assert.Single(db.Failures).ErrorCode);
+    }
+    [Fact]
     public async Task LeaseRevocationCancelsExecutionWithoutOverwritingTerminalStatus()
     {
         var db = new WorkerDatabase(1) { RevokeLease = true };

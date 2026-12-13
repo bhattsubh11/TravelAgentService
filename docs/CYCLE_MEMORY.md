@@ -552,6 +552,62 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `21
 
 ---
 
+## 1N. Research Cycle R6 (Done): Ranking from Stored Data
+
+Status: **Implemented and validated** (2026-12-13). Not committed.
+
+### 1N.1 Decisions by the user (2026-12-13)
+
+| Topic | Decision |
+| --- | --- |
+| Travellers | Show the cost for one person by default. The search form has a traveller stepper. The budget covers all travellers. |
+| Preferences | A fixed list only. |
+
+### 1N.2 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Contract (public) | `ResearchRequest.Travellers` (`1..20`, default `1`). Preferences must be fixed topics. `TravelTopics` moved to Contracts. `docs/openapi.json` has `travellers`. |
+| Contract (internal) | New `Contracts/Content.cs`. |
+| Database Service | Route `GET internal/v1/collection/content/{country}`. No migration. |
+| Agent Service | `StoredResearchAgent`, `PlaceScores`, `CurrencyTable`. Setting `Research:Mode`. Error code `too_little_content`. `MockRankingAgent` is now `RankingAgent`. |
+| Settings | `RESEARCH_MODE` in `.env.example` and `compose.yaml`. |
+| Smoke | `smoke.py` seeds invented real items and checks the `Stored` mode. `compose-smoke.ps1` now sends the link in `destination`. |
+| UI | Traveller stepper, 14 preference chips, no own-preference box, group cost and cost per person, message for `too_little_content`. "For two" text is gone from the form, the card, and the result heading. |
+
+### 1N.3 Rules that the plan did not state
+
+| Rule | Reason |
+| --- | --- |
+| Stored mode is a setting. | The default stays mock. An empty database would break the website. |
+| Item age counts back from the newest stored date. | The same data then gives the same result on each day. |
+| The daily cost is the median. | One wrong value has little effect. |
+| At most 10 places and 5 sources for each. | The result page stays short. |
+
+### 1N.4 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` with a disposable database | `120` passed, `2` skipped (live provider tests). |
+| `smoke.py` on a disposable database | Passed, with the `Stored` check (same result twice, no mock data). |
+| `compose-smoke.ps1` | Passed (mock) on rebuilt containers. |
+| UI | Type check, lint, `91` tests, and build passed. Screens checked in Edge at `1280` and `390` pixels. |
+| Paid calls | Not run. |
+
+### 1N.5 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| No live content | `Stored` mode was tested with invented items only. The quality of real rankings is not known. |
+| Exchange rates | Fixed and rounded. |
+| Destination match | A text that names two places keeps both. |
+| Preferences in results | A topic counts when one note has it. Places with many notes match more often. |
+| Mock cost | Mock costs follow the budget. They do not change with the traveller count. |
+| Couples wording | The page header, footer, pictures, and the romance score stay. |
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
 
 > This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.

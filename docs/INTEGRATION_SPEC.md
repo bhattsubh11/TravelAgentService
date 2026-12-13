@@ -93,12 +93,13 @@ Format: JSON with camelCase names.
 | --- | --- | --- | --- |
 | `country` | string | Required. Two capital letters (ISO 3166-1 alpha-2), for example `ID`. The country must be on the allow-list. Otherwise the response is 400 "Country not supported". | New in middle tier |
 | `destination` | string | Optional. 2 to 120 characters. A region or place in the country, for example `Bali`. If you omit it, the middle tier researches the whole country. | Optional (changed) |
-| `budget` | number | Required. 1 to 100,000,000. This is the total budget for the couple. | Exists |
+| `budget` | number | Required. 1 to 100,000,000. This is the total budget for all travellers. | Exists |
 | `currency` | string | Required. Three capital letters (ISO 4217), for example `USD`. | Exists |
 | `durationDays` | integer | Required. 1 to 90. | Exists |
 | `origin` | string | Optional. Up to 120 characters. | Exists. New in UI |
 | `departureDate` | string | Optional. Format `YYYY-MM-DD`. The date must not be in the past. | New in middle tier |
-| `preferences` | string array | Required. 1 to 20 items. Each item has 1 to 100 characters. | Exists |
+| `travellers` | integer | Optional. 1 to 20. The default is 1. | New in R6 |
+| `preferences` | string array | Required. 1 to 20 items. Each item is one topic of the fixed list (Section 3.1A). | Changed in R6 |
 
 Example:
 
@@ -111,9 +112,16 @@ Example:
   "durationDays": 7,
   "origin": "Kolkata",
   "departureDate": "2027-03-15",
-  "preferences": ["beaches", "quiet", "food"]
+  "travellers": 2,
+  "preferences": ["beach", "quiet", "food"]
 }
 ```
+
+### 3.1A Preference topics
+
+`romance`, `beach`, `nature`, `adventure`, `luxury`, `culture`, `food`, `wellness`, `quiet`, `mountains`, `nightlife`, `shopping`, `wildlife`, `budget`.
+
+The middle tier also accepts the simple word forms of a topic, for example `beaches` or `romantic`. Case does not matter.
 
 ### 3.2 Changes in the UI form
 
@@ -123,8 +131,9 @@ Example:
 | `destinationId` (catalog value) | `destination` (optional text) |
 | `budgetInr` | `budget` and `currency` |
 | `departureDate` | `departureDate` (no change) |
-| Eight fixed preferences | Free text. The UI can show the eight values as suggestions. |
+| Eight fixed preferences | The fixed list of Section 3.1A. No free typing (R6). |
 | No origin | Optional `origin` |
+| No traveller count | `travellers` stepper, default 1 (R6) |
 
 ### 3.3 Job status values
 
@@ -161,15 +170,16 @@ The UI uses these values without change:
 
 ### 3.6 Real research behaviour (planned, R2 to R8)
 
-The public routes and the request fields do not change in this plan. The Gateway does not change.
+The public routes do not change in this plan. The Gateway does not change. R6 added `travellers` and the fixed preference list.
 
 | Cycle | UI-visible change |
 | --- | --- |
 | R1 | None. Done. |
 | R2 | Done. A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
 | R2 | If the AI check does not answer, the job fails with `errorCode = "downstream_unavailable"`. |
+| R6 | Done. With `RESEARCH_MODE=Stored`, results come from stored content. A search with no fitting place fails with `errorCode = "too_little_content"`. |
 | R7 | A search for a country with no data, or data older than 30 days, waits for a collection. The page asks the user to wait. |
-| R7 | If the budget is used up, or content is too little, the job fails with a clear message. |
+| R7 | If the search budget is used up, the job fails with a clear message. |
 | R8 | Real sources are not mock. Estimates are marked. Update `Research.cs`, `docs/openapi.json`, and `schema.d.ts`. |
 
 The gatekeeper checks the free text fields (`destination`, `origin`, `preferences`) from R2. The create route still returns `202`. The rejection shows on the job.
@@ -184,7 +194,7 @@ The plan does not define these items yet. The named cycle must define them.
 | Item | Define in |
 | --- | --- |
 | How the page knows that a job waits for a collection. | R7 |
-| Error codes for budget used up and too little content. | R7 |
+| Error code for budget used up. | R7 |
 | Names of the estimate flags. | R8 |
 
 ---
@@ -230,7 +240,7 @@ Do the cycles in this order. Do not start a cycle before the previous cycle is a
 | Departure date | Keep in the UI. Add to the middle tier. Use it in ranking (seasonality). |
 | Explanation | Structured: summary, highlights, limitations. |
 | Currency | Many currencies. |
-| Preferences | Free text. |
+| Preferences | Fixed list (changed in R6). |
 | Statuses | Use the middle tier statuses. |
 | Mock flag | The UI shows a notice when `isMock` is true. |
 | Images | Local in the UI. A backend image agent is a future task. |

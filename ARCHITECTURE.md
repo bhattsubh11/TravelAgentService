@@ -104,6 +104,10 @@ stateDiagram-v2
 - A search query holds the `SearchName` and fixed topic words from `TravelTopics`. It never holds user free text. For an unknown `Destination`, the `SearchName` uses the country code.
 - If all branches fail or produce zero candidates, the job fails with `no_supported_destinations`.
 
+### 4.2B Stored Research
+
+With `Research:Mode=Stored`, `StoredResearchAgent` replaces `MockResearchAgent`. It reads `GET internal/v1/collection/content/{country}` of the Database Service. It groups the notes by place and scores each place with `PlaceScores`. It makes no search and no AI call. The formulas are in `docs/ARCHITECTURE_SPEC.md` Section 6.
+
 ### 4.2A Gatekeeper
 
 `GatekeeperAgent` runs in the `PreparingResearch` stage. It is the only agent that reads `destination`, `origin`, and `preferences` as text.
@@ -145,7 +149,7 @@ All score components are finite numbers clamped to `[0, 1]`. Final scores are we
 | Travel convenience (`convenience`) | `10%` (`0.10`) |
 | Evidence confidence (`confidence`) | `10%` (`0.10`) |
 
-Each `RankedDestination` carries a structured `Explanation(Summary, Highlights, Limitations)`. `ExplanationConverter` reads legacy plain-string JSON values so older database rows remain readable. Mock results set `isMock: true` and clearly state that costs, scores, season tables, and `example.com` URLs are synthetic.
+Each `RankedDestination` carries a structured `Explanation(Summary, Highlights, Limitations)`. `ExplanationConverter` reads legacy plain-string JSON values so older database rows remain readable. Stored results set `isMock: false` and state that costs and ratings are estimates. Mock results set `isMock: true` and clearly state that costs, scores, season tables, and `example.com` URLs are synthetic.
 
 ### 4.5 Microsoft Agent Framework Decision
 

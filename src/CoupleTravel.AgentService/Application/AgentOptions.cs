@@ -15,6 +15,12 @@ public sealed class WorkerOptions
     [Range(1, 3600)] public int JobTimeoutSeconds { get; init; } = 300;
     [Range(10, 10000)] public int PollMilliseconds { get; init; } = 1000;
 }
+// Mock: research results are fixtures. Stored: results come from stored content of live collection runs.
+public enum ResearchMode { Mock, Stored }
+public sealed class ResearchOptions
+{
+    public ResearchMode Mode { get; init; } = ResearchMode.Mock;
+}
 public sealed class CollectionOptions
 {
     // The weekly schedule. It is off by default, because a live search uses the provider plan.

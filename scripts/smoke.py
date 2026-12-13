@@ -42,7 +42,7 @@ def wait_health(name):
         time.sleep(.1)
     raise TimeoutError(f"{name} did not become healthy")
 
-def start(name, database):
+def start(name, database, research_mode="Mock"):
     service = ROOT / "src" / f"CoupleTravel.{name}"
     binary = service / "bin" / "Debug" / "net10.0" / f"CoupleTravel.{name}.dll"
     env = os.environ.copy()
@@ -50,6 +50,7 @@ def start(name, database):
     env.update({
         "OpenAI__Mode": "Mock", "OpenAI__ApiKey": "", "OpenAI__Model": "",
         "WebSearch__Mode": "Mock", "WebSearch__ApiKey": "", "Collection__Enabled": "false",
+        "Research__Mode": research_mode,
         "ExternalConfigPath": str(ARTIFACTS / "empty-provider.json"),
         "ConnectionStrings__Travel": database,
         "Services__Database": "http://127.0.0.1:18082/",
@@ -83,6 +84,48 @@ def poll_job(job_id, predicate, timeout=30):
             return job
         time.sleep(.5)
     raise TimeoutError(f"Job {job_id} did not reach expected state")
+
+def seed_stored_content():
+    """Save invented items as real ones through the internal routes. No provider is called."""
+    port = PORTS["DatabaseService"]
+    marker = uuid.uuid4().hex
+    code, lease = request("/internal/v1/collection/runs", "POST", {"trigger": "Manual", "countries": ["VN"]}, port=port)
+    assert code == 200, (code, lease)
+    run = f"/internal/v1/collection/runs/{lease['runId']}"
+    urls = [f"https://site{i}.example.org/{marker}" for i in range(3)]
+    items = [{"url": url, "urlKey": url, "title": f"Smoke Cove guide {i}", "snippet": "A quiet beach.", "isMock": False} for i, url in enumerate(urls)]
+    code, saved = request(f"{run}/items", "POST", {"token": lease["token"], "country": "VN", "query": marker, "items": items}, port=port)
+    assert code == 200 and saved["added"] == 3, (code, saved)
+    code, unread = request("/internal/v1/collection/items/unread?country=VN&limit=200", port=port)
+    assert code == 200, (code, unread)
+    mine = [item["itemId"] for item in unread if item["url"] in urls]
+    notes = [{"itemId": item, "place": "Smoke Cove", "placeKey": "smoke cove", "tags": ["beach", "quiet"], "romance": 0.8,
+              "dailyCostUsd": 40, "months": [11], "isMock": False} for item in mine]
+    code, result = request(f"{run}/notes", "POST", {"token": lease["token"], "country": "VN", "readItemIds": mine, "blockedItemIds": [], "notes": notes}, port=port)
+    assert code == 200 and result["added"] == 3, (code, result)
+    # A failed run deletes nothing.
+    assert request(f"{run}/finish", "POST", {"token": lease["token"], "succeeded": False, "errorCode": "smoke_seed"}, port=port)[0] == 200
+
+def check_stored_research(database):
+    seed_stored_content()
+    stop("AgentService")
+    start("AgentService", database, research_mode="Stored")
+    payload = {"country": "VN", "destination": "Smoke Cove", "budget": 100000, "currency": "INR", "durationDays": 5, "travellers": 3, "preferences": ["beach", "quiet"]}
+    runs = []
+    for _ in range(2):
+        _, accepted = request("/api/v1/research/jobs", "POST", payload)
+        job = poll_job(accepted["jobId"], lambda j: j["status"] in ["Completed", "Failed"])
+        assert job["status"] == "Completed", job
+        runs.append(request(accepted["resultsUrl"])[1])
+    first = runs[0]["destinations"]
+    assert first == runs[1]["destinations"], "The same data and input gave another result"
+    assert not runs[0]["isMock"] and [d["name"] for d in first] == ["Smoke Cove"], first
+    # 40 USD for 5 days and 3 travellers, at 88 INR for each USD.
+    assert first[0]["estimatedCost"] == 52800, first[0]
+    _, missing = request("/api/v1/research/jobs", "POST", {**payload, "destination": "No Such Place"})
+    job = poll_job(missing["jobId"], lambda j: j["status"] in ["Completed", "Failed"])
+    assert job["status"] == "Failed" and job["errorCode"] == "too_little_content", job
+    print("Stored research: same result twice, no mock data, cost for 3 travellers, clear failure without content.")
 
 def main():
     database = os.environ.get("COUPLETRAVEL_SMOKE_POSTGRES")
@@ -135,6 +178,7 @@ def main():
         time.sleep(1)
         assert request(cancelled["statusUrl"])[1]["status"] == "Cancelled"
         assert request(cancelled["resultsUrl"])[0] == 409
+        check_stored_research(database)
         code, spec = request("/api/v1/openapi.json")
         assert code == 200 and "/api/v1/research/jobs" in spec["paths"] and "/api/v1/countries" in spec["paths"]
         docs = ROOT / "docs"

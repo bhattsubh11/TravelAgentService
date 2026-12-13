@@ -1,7 +1,7 @@
 # Project Architecture Specification
 
 Purpose: this document defines the mandatory architecture rules for CoupleTravel AI across both repositories. Do not deviate from these rules without an approved update to this file and `docs/PROJECT_MEMORY.md`.
-Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, R4, and R5)**
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, R4, R5, and R6)**
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -163,6 +163,27 @@ The Agent Service holds these parts.
 | Confidence | 10% | Number of different websites that mention the place. |
 
 ---
+
+### Stored research (from R6)
+
+| Rule | Value |
+| --- | --- |
+| Setting | `Research:Mode` of the Agent Service: `Mock` (default) or `Stored`. In Compose, `RESEARCH_MODE`. |
+| `Mock` | The fixture agent. No stored content is read. |
+| `Stored` | Places come from stored notes. No web search and no AI call for the ranking. Mock items and notes never count. |
+| Travellers | `travellers` is `1` to `20`, default `1`. The budget covers all travellers. |
+| Preferences | Each value MUST be a fixed topic (`TravelTopics` in Contracts). The create route returns `400` for other text. |
+| Cost | Median daily USD cost x days x travellers, then a fixed exchange rate (`CurrencyTable`). No travel from home. No rate or no cost gives a null cost. |
+| Budget part | Budget divided by cost, at most 1. Neutral when the cost is null. |
+| Romance part | Average AI rating. The weight of an item halves each 90 days, counted back from the newest stored date. |
+| Preference part | Share of the requested topics that the notes of the place hold. |
+| Season part | Months that at least half as many notes name as the most named month. Else `SeasonTable.cs`. |
+| Confidence part | Different websites divided by 5, at most 1. |
+| Destination | Keeps a place when its name, or a title or short text of one of its items, names the destination. |
+| Size | At most 10 destinations, with at most 5 sources each. |
+| Source ID | Hash of the link and the place. |
+| No fitting place | The job fails with `too_little_content`. |
+| Same data and input | The order and the scores MUST be the same. No clock value takes part. |
 
 ## 6A. Gatekeeper, Collection, and Cost Invariants
 

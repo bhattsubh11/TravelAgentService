@@ -12,6 +12,8 @@ public interface IGatekeeperAgent
 }
 public sealed class RequestRejectedException(string reason) : Exception("request_rejected") { public string Reason { get; } = reason; }
 public sealed class GatekeeperUnavailableException() : Exception("gatekeeper_unavailable");
+// The stored content has no place that fits the request.
+public sealed class TooLittleContentException() : Exception("too_little_content");
 // Name is shown to the user. SearchName goes into search queries and never holds user free text.
 public sealed record Place(string Name, string SearchName);
 public interface IResearchAgent
@@ -45,6 +47,7 @@ public interface ICollectionStore
     Task<IReadOnlyList<StoredItem>> UnreadAsync(string country, int limit, CancellationToken ct);
     Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes request, CancellationToken ct);
     Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct);
+    Task<CountryContent> ContentAsync(string country, CancellationToken ct);
 }
 // The monthly count of web searches. The Database Service stores it.
 public interface ISearchBudget

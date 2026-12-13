@@ -14,7 +14,8 @@ X-Correlation-ID: example-request
   "budget": 2500,
   "currency": "USD",
   "durationDays": 7,
-  "preferences": ["beaches", "quiet", "food"]
+  "travellers": 2,
+  "preferences": ["beach", "quiet", "food"]
 }
 
 ### Poll (back off on 429)

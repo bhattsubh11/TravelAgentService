@@ -10,13 +10,15 @@ public sealed record ResearchRequest : IValidatableObject
     [Range(typeof(decimal), "1", "100000000")] public decimal Budget { get; init; }
     [Required, RegularExpression("^[A-Z]{3}$")] public string Currency { get; init; } = "USD";
     [Range(1, 90)] public int DurationDays { get; init; }
+    // The budget covers all travellers.
+    [Range(1, 20)] public int Travellers { get; init; } = 1;
     public DateOnly? DepartureDate { get; init; }
     [StringLength(120)] public string? Origin { get; init; }
     [Required, MinLength(1), MaxLength(20)] public string[] Preferences { get; init; } = [];
     public IEnumerable<ValidationResult> Validate(ValidationContext context)
     {
-        if (Preferences is not null && Preferences.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 100))
-            yield return new("Preferences must contain nonempty strings of at most 100 characters.", [nameof(Preferences)]);
+        if (Preferences is not null && Preferences.Any(p => p is null || !TravelTopics.IsName(p)))
+            yield return new($"Each preference must be one of: {string.Join(", ", TravelTopics.Names)}.", [nameof(Preferences)]);
         if (Destination is not null && string.IsNullOrWhiteSpace(Destination)) yield return new("Destination must not be blank.", [nameof(Destination)]);
         if (DepartureDate is { } date && date < DateOnly.FromDateTime(DateTime.UtcNow.Date)) yield return new("DepartureDate must not be in the past.", [nameof(DepartureDate)]);
     }

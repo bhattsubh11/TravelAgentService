@@ -23,6 +23,7 @@ public sealed class CollectionClient(HttpClient http) : ServiceClient(http), ICo
     public Task<IReadOnlyList<StoredItem>> UnreadAsync(string country, int limit, CancellationToken ct) => SendAsync<IReadOnlyList<StoredItem>>(HttpMethod.Get, $"{Root}/items/unread?country={country}&limit={limit}", null, ct);
     public Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes r, CancellationToken ct) => SendAsync<SavedNotes>(HttpMethod.Post, $"{Root}/runs/{runId}/notes", r, ct, false);
     public Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct) => SendAsync<CountryKnowledge>(HttpMethod.Get, $"{Root}/knowledge/{country}", null, ct);
+    public Task<CountryContent> ContentAsync(string country, CancellationToken ct) => SendAsync<CountryContent>(HttpMethod.Get, $"{Root}/content/{country}", null, ct);
     public Task<SearchReservation> ReserveAsync(CancellationToken ct) => SendAsync<SearchReservation>(HttpMethod.Post, $"{Root}/searches/reserve", null, ct, false);
     public async Task ReleaseAsync(CancellationToken ct) => await SendAsync<bool>(HttpMethod.Post, $"{Root}/searches/release", null, ct, false);
 }
