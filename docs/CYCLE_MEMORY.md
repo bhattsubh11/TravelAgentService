@@ -496,7 +496,7 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `ad
 
 ## 1M. Research Cycle R5 (Done): Note Reader and Search Planner
 
-Status: **Implemented and validated** (2026-12-13). Not committed.
+Status: **Implemented and validated** (2026-12-13). Committed by the user as `21d964e`.
 
 ### 1M.1 Decision by the user (2026-12-13)
 
