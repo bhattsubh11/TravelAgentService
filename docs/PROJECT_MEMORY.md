@@ -12,40 +12,35 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), committed by the user as `6dc901d` (middle tier) and `e759e38` (UI). |
-| Next cycle | R7 (research on demand and the wait screen). Waiting for user approval. |
-| Code | Five services. A collection run stores search results for 11 countries, reads places from them, and plans more searches. The weekly schedule is off. The default is mock. With `RESEARCH_MODE=Stored`, results come from stored live content. The local database has no live content yet. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), committed by the user as `6dc901d` (middle tier) and `e759e38` (UI). R7 (research on demand and wait screen), implemented and validated on 2026-12-13. Not committed. |
+| Next cycle | R8 (UI and data flags). Waiting for user approval. |
+| Code | Five services. With `RESEARCH_MODE=Stored`, a search collects its country first when the stored content is missing or older than 30 days. The website offers 40 countries. The default is mock. The local database has no live content yet. |
 
 | Open point | Decide before |
 | --- | --- |
 | Result of the manual test below. The user did not report it. | Public release |
-| Live check of the AI steps (gatekeeper, note reader, planner). Not run: it is a paid call. | R7 |
-| Live collection run. Not run: it uses Tavily credits (about 9 for one country, 99 for all) and OpenAI calls. `Stored` mode shows nothing before this run. | R7 |
+| Live check of the AI steps (gatekeeper, note reader, planner). Not run: it is a paid call. | Public release |
+| Live research on demand. Not run: it uses Tavily credits (about 9 for one country) and OpenAI calls. The real wait time of a new country is not known. The limit is 900 seconds. | Public release |
 | Exchange rates in `Ranking/CurrencyTable.cs` are fixed and rounded. The assistant wrote them from its own knowledge. | Public release |
-| The website shows 5 countries. The full list (`Countries:Collectable`) goes to the website in R7 (user decision, 2026-12-13). | R7 |
-| A manual run takes the 11 countries of the weekly group only. The Agent Service needs names for other countries. | R7 |
-| When the monthly search count is used up, a research job fails with `research_failed`. It needs a clear error code. | R7 |
-| How the page knows that a job waits for a collection. | R7 |
-| The job timeout is 300 seconds. Check that a new collection fits in it. | R7 |
 | Commercial or personal product (Tavily terms). | Public release |
 | The product is now a general travel site, not couples only (user decision, 2026-12-12). The plan, the contract text, and the UI still say couples. The romance score (25%) stays for now (user decision, 2026-12-13). Its replacement needs a new read of the stored items. | Public release |
 
 | Topic | State |
 | --- | --- |
 | Progress | Cycles 0 to 5 are done and approved. Cycle 6 is implemented and validated. Cycle 7 is not started. |
-| Next step | Research cycle R7. See the research tables above. |
+| Next step | Research cycle R8. See the research tables above. |
 | Git | The user committed Cycles 1 to 6 on 2026-12-12. Middle tier `64cb64a`, UI `790562e`. Both matched `origin/main`. |
 | Deployment guide | `docs/DEPLOYMENT_GUIDE.md` is committed. It is out of date about the UI. |
 | Data path | The UI uses the Gateway only. The mock adapter is deleted. The middle tier still returns mock research data. |
 | Run | `.\start-middle-tier.ps1` here, then `.\start-ui.ps1` in the UI repository. Open `http://localhost:5173`. |
-| Test counts | UI: 91 passed. Middle tier: 120 passed, 2 skipped (live provider tests), with a disposable database. |
+| Test counts | UI: 94 passed. Middle tier: 132 passed, 2 skipped (live provider tests), with a disposable database. |
 | Detail | `CYCLE_MEMORY.md` Sections 1A to 1G record the changes, the validation, and the known limits of each cycle. |
 
 ### Manual test list for the user
 
 | # | Step | Expected result |
 | --- | --- | --- |
-| 1 | Open `http://localhost:5173`. | The country list shows five countries. |
+| 1 | Open `http://localhost:5173`. | The country list shows 40 countries. |
 | 2 | Search with the default values. | The research page opens, then the rankings page. |
 | 3 | Choose another country and currency. | Costs show in that currency. |
 | 4 | Open "Why this escape?". | The explanation and the sources show. |
@@ -106,11 +101,11 @@ Read this section first.
 | --- | --- | --- |
 | 1 | Source of truth | The middle tier contract. The UI adapts. |
 | 2 | Connection | UI at `http://localhost:5173` calls the Gateway at `http://localhost:8080`. |
-| 3 | Updates | The UI polls every 1 second with backoff. No SSE or WebSocket now. |
+| 3 | Updates | The UI polls every 2 seconds with backoff (changed in R7). No SSE or WebSocket now. |
 | 4 | Authentication | Later. Track it. See Section 5. |
 | 5 | Currency | Many currencies. Do not use a fixed INR. |
 | 6 | Preferences | A fixed list of 14 topics. No free typing (user decision, 2026-12-13, R6). |
-| 7 | Statuses | The UI uses the nine middle-tier statuses. |
+| 7 | Statuses | The UI uses the ten middle-tier statuses. R7 added `WaitingForCollection`. |
 | 8 | Mock flag | The UI shows a notice when `isMock` is true. |
 | 9 | Country | New required `country` field (ISO alpha-2). The backend checks it against an allow-list. |
 | 10 | Destination | Optional. If missing, the whole country is researched. |
@@ -146,7 +141,7 @@ Read this section first.
 | --- | --- | --- |
 | 1 | The Gateway CORS policy does not expose `Retry-After` and `X-Correlation-ID`. | Optional. The user did not approve a change. The UI works without it. See `CYCLE_MEMORY.md` Section 1A.4. |
 | 2 | `npm audit` findings in the UI dev tools. | Separate task. Not blocking. |
-| 3 | Polling each second uses the full Gateway limit (60 requests each minute). | Long jobs get `429` and slow down. A 2 second interval changes Decision 3, so ask the user first. |
+| 3 | Polling and the Gateway limit (60 requests each minute). | Closed in R7: the UI polls every 2 seconds. |
 | 4 | `docs/DEPLOYMENT_GUIDE.md` says the UI cannot read status or results. | That is out of date. Ask the user before you edit it. |
 | 5 | Not tested: other browsers, keyboard-only use, screen readers. | Test before a release. |
 

@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using CoupleTravel.Common;
 using CoupleTravel.Contracts;
 using CoupleTravel.AgentService.Application;
+using CoupleTravel.AgentService.Harness;
 using Microsoft.Extensions.Options;
 namespace CoupleTravel.AgentService.Workers;
 
@@ -10,20 +12,24 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
 {
     private readonly string workerId = Environment.MachineName + "-" + Guid.NewGuid().ToString("N");
     private long queued;
+    private readonly ConcurrentDictionary<Task, byte> waiting = new();
     private ObservableGauge<long>? queueGauge;
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!workerOptions.Value.Enabled) return;
         queueGauge = Telemetry.Meter.CreateObservableGauge("coupletravel.jobs.queued", () => Interlocked.Read(ref queued));
         await Task.WhenAll(Enumerable.Range(0, concurrency.Value.MaxConcurrentResearchJobs).Select(_ => Slot(stoppingToken)));
+        await Task.WhenAll(waiting.Keys);
     }
     private async Task Slot(CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
+            AsyncServiceScope? owned = null;
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
+                var scope = scopes.CreateAsyncScope();
+                owned = scope;
                 var db = scope.ServiceProvider.GetRequiredService<IDatabaseServiceClient>();
                 var lease = await db.ClaimAsync(new(workerId, workerOptions.Value.LeaseSeconds), stop);
                 if (lease is null)
@@ -31,7 +37,12 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
                     var queue = await db.QueueAsync(stop); Interlocked.Exchange(ref queued, queue.Queued);
                     await Task.Delay(workerOptions.Value.PollMilliseconds, stop); continue;
                 }
-                await ExecuteJob(scope.ServiceProvider, db, lease, stop);
+                // A job that waits for a collection does not keep its slot. The slot takes the next job.
+                var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                scope.ServiceProvider.GetRequiredService<JobContext>().WaitStarted += () => waits.TrySetResult();
+                var job = Own(scope, db, lease, stop);
+                owned = null;
+                if (await Task.WhenAny(job, waits.Task) != job) Track(job);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
             catch (Exception e)
@@ -40,6 +51,21 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
                 try { await Task.Delay(workerOptions.Value.PollMilliseconds, stop); }
                 catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
             }
+            finally { if (owned is { } unused) await unused.DisposeAsync(); }
+        }
+    }
+    private void Track(Task job)
+    {
+        waiting.TryAdd(job, 0);
+        _ = job.ContinueWith(done => waiting.TryRemove(done, out _), TaskScheduler.Default);
+    }
+    // The job owns its scope until it ends.
+    private async Task Own(AsyncServiceScope scope, IDatabaseServiceClient db, JobLease lease, CancellationToken stop)
+    {
+        await using (scope)
+        {
+            try { await ExecuteJob(scope.ServiceProvider, db, lease, stop); }
+            catch (Exception e) { logger.LogWarning("Research job stopped: {ErrorType}", e.GetType().Name); }
         }
     }
     private async Task ExecuteJob(IServiceProvider services, IDatabaseServiceClient db, JobLease lease, CancellationToken stop)
@@ -50,8 +76,12 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
         using var heartbeatStop = CancellationTokenSource.CreateLinkedTokenSource(stop);
         // Background calls have no HttpContext; explicit correlation is attached by JobCorrelationHandler.
         services.GetRequiredService<JobContext>().CorrelationId = lease.Job.CorrelationId;
-        services.GetRequiredService<JobContext>().JobId = lease.Job.JobId;
-        JobCorrelationHandler.Current.Value = services.GetRequiredService<JobContext>();
+        var context = services.GetRequiredService<JobContext>();
+        context.JobId = lease.Job.JobId;
+        // The wait for a collection does not use the work time of the job.
+        context.WaitStarted += () => timeout.CancelAfter(TimeSpan.FromSeconds(workerOptions.Value.JobTimeoutSeconds + workerOptions.Value.CollectionWaitSeconds));
+        context.WaitEnded += () => timeout.CancelAfter(TimeSpan.FromSeconds(workerOptions.Value.JobTimeoutSeconds));
+        JobCorrelationHandler.Current.Value = context;
         var heartbeat = Heartbeat(db, lease, execution, heartbeatStop.Token);
         Telemetry.ActiveJobs.Add(1);
         try { await services.GetRequiredService<ITravelAgentOrchestrator>().ExecuteAsync(lease, execution.Token); }
@@ -83,6 +113,8 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
         RequestRejectedException => "request_rejected",
         GatekeeperUnavailableException => "downstream_unavailable",
         TooLittleContentException => "too_little_content",
+        CountryUnavailableException unavailable => unavailable.Code,
+        ToolFailureException { Code: "search_budget" } => "search_budget",
         _ => "research_failed"
     };
     private async Task Heartbeat(IDatabaseServiceClient db, JobLease lease, CancellationTokenSource execution, CancellationToken ct)
@@ -97,7 +129,16 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, IOptions<WorkerO
         catch (Exception e) { logger.LogWarning("Lease renewal failed: {ErrorType}", e.GetType().Name); execution.Cancel(); }
     }
 }
-public sealed class JobContext { public string? CorrelationId { get; set; } public Guid? JobId { get; set; } }
+public sealed class JobContext
+{
+    public string? CorrelationId { get; set; }
+    public Guid? JobId { get; set; }
+    // Set by the worker: the job starts or ends a wait for a collection.
+    public event Action? WaitStarted;
+    public event Action? WaitEnded;
+    public void StartWait() => WaitStarted?.Invoke();
+    public void EndWait() => WaitEnded?.Invoke();
+}
 public sealed class JobCorrelationHandler : DelegatingHandler
 {
     // AsyncLocal flows across calls without sharing mutable HttpContext; populated per worker scope below.

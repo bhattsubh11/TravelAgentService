@@ -1,7 +1,7 @@
 namespace CoupleTravel.Contracts;
 
 // Internal contract of the collection runs and the monthly search count. No public route uses it.
-public enum CollectionTrigger { Weekly, Manual }
+public enum CollectionTrigger { Weekly, Manual, OnDemand }
 public enum CollectionStatus { Running, Succeeded, Failed }
 public sealed record StartCollectionRun(CollectionTrigger Trigger, IReadOnlyList<string> Countries);
 // The token fences writes. A run that lost its lease cannot save or finish.
@@ -32,5 +32,13 @@ public sealed record SavedNotes(int Added);
 public sealed record KnownPlace(string Name, IReadOnlyList<DateTimeOffset> Mentions, int UserSearches);
 public sealed record CountryKnowledge(IReadOnlyList<KnownPlace> Places, IReadOnlyList<string> PastQuestions);
 public sealed record SearchReservation(bool Granted, int Used, int Limit);
+
+// Fresh: the stored content is new enough. Start: the caller must collect with the lease.
+// Running: another run collects the country now. Recent: the country had its attempt for this period.
+// DailyLimit: no more new countries today. SearchBudget: the monthly search count is used up.
+public enum CountryDataState { Fresh, Start, Running, Recent, DailyLimit, SearchBudget }
+// Start false only asks: the state can be Start, but no run is created.
+public sealed record CountryDataRequest(string Country, bool Start = false);
+public sealed record CountryDataPlan(CountryDataState State, CollectionLease? Lease = null);
 // No countries means all countries of the weekly group.
 public sealed record ManualCollectionRequest(IReadOnlyList<string>? Countries = null);

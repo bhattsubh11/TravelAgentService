@@ -75,10 +75,10 @@ def stop(name, crash=False):
         process.terminate()
     process.wait(timeout=10)
 
-def poll_job(job_id, predicate, timeout=30):
+def poll_job(job_id, predicate, timeout=30, port=18080):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        code, job = request(f"/api/v1/research/jobs/{job_id}")
+        code, job = request(f"/api/v1/research/jobs/{job_id}", port=port)
         assert code == 200, (code, job)
         if predicate(job):
             return job
@@ -126,6 +126,23 @@ def check_stored_research(database):
     job = poll_job(missing["jobId"], lambda j: j["status"] in ["Completed", "Failed"])
     assert job["status"] == "Failed" and job["errorCode"] == "too_little_content", job
     print("Stored research: same result twice, no mock data, cost for 3 travellers, clear failure without content.")
+    check_new_country(payload)
+
+def check_new_country(payload):
+    """A country with no data waits for a collection. Mock items never count, so the job then fails clearly."""
+    # The Business Service directly: the earlier steps used most of the Gateway rate limit.
+    port = PORTS["BusinessService"]
+    def search():
+        code, accepted = request("/api/v1/research/jobs", "POST", {**payload, "country": "MN", "destination": None}, port=port)
+        assert code == 202, (code, accepted)
+        return poll_job(accepted["jobId"], lambda j: j["status"] in ["Completed", "Failed"], timeout=60, port=port)
+    first, second = search(), search()
+    statuses = [[s["status"] for s in job["stages"]] for job in (first, second)]
+    assert first["status"] == "Failed" and first["errorCode"] in ["too_little_content", "new_country_limit"], first
+    # A database that was used in the last 24 hours starts no second collection.
+    if first["errorCode"] == "too_little_content":
+        assert second["errorCode"] == "too_little_content" and "WaitingForCollection" not in statuses[1], second
+    print(f"New country: first search {statuses[0]}, next search did not wait.")
 
 def main():
     database = os.environ.get("COUPLETRAVEL_SMOKE_POSTGRES")

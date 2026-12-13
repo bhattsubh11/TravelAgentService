@@ -478,6 +478,7 @@
         "enum": [
           "Queued",
           "PreparingResearch",
+          "WaitingForCollection",
           "DiscoveringDestinations",
           "CollectingSources",
           "EvaluatingSources",

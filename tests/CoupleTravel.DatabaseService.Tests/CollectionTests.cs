@@ -198,6 +198,82 @@ public sealed class CollectionTests : IAsyncLifetime
         Assert.Empty((await Repository(db).ContentAsync("JP", default)).Notes);
     }
 
+    private async Task<CountryDataPlan> CountryData(string country = "TH", bool start = true, int searchLimit = 1000)
+    {
+        await using var db = Context();
+        return await Repository(db, searchLimit).CountryDataAsync(country, start, default);
+    }
+    // A successful on-demand run with one real item and its note.
+    private async Task Collect(string country, string name)
+    {
+        var lease = (await CountryData(country)).Lease!;
+        await using (var db = Context())
+            await Repository(db).SaveAsync(lease.RunId, new(lease.Token, country, "question", [Item(name)]), default);
+        await using (var db = Context())
+        {
+            var item = Assert.Single(await Repository(db).UnreadAsync(country, 10, default), i => i.Title == name);
+            await Repository(db).SaveNotesAsync(lease.RunId, new(lease.Token, country, [item.ItemId], [], [Note(item.ItemId, "Place")]), default);
+        }
+        await Finish(lease, true);
+    }
+
+    [PostgresFact]
+    public async Task ANewCountryIsCollectedOnceAndThenStaysFreshFor30Days()
+    {
+        var peek = await CountryData(start: false);
+        Assert.Equal((CountryDataState.Start, null), (peek.State, peek.Lease));
+        var starts = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => CountryData()));
+        Assert.Single(starts, s => s.State == CountryDataState.Start);
+        Assert.Equal(5, starts.Count(s => s.State == CountryDataState.Running));
+        var lease = starts.Single(s => s.Lease is not null).Lease!;
+        // Another new country can be collected at the same time. A weekly or manual run waits.
+        Assert.Equal(CountryDataState.Start, (await CountryData("MN")).State);
+        Assert.Null(await Start());
+        await Finish(lease, false);
+        // One attempt in 24 hours, also after a failure.
+        Assert.Equal(CountryDataState.Recent, (await CountryData()).State);
+        clock.Advance(TimeSpan.FromHours(25));
+        await Collect("TH", "a");
+        Assert.Equal(CountryDataState.Fresh, (await CountryData()).State);
+        clock.Advance(TimeSpan.FromDays(31));
+        Assert.Equal(CountryDataState.Start, (await CountryData(start: false)).State);
+    }
+
+    [PostgresFact]
+    public async Task ARunOfTheWeeklyGroupMakesTheJobWait()
+    {
+        await Start();
+        Assert.Equal(CountryDataState.Running, (await CountryData()).State);
+        // The run lost its lease, so a new run can start.
+        clock.Advance(TimeSpan.FromSeconds(301));
+        Assert.Equal(CountryDataState.Start, (await CountryData()).State);
+        // A run that stopped with its service does not block the next attempt.
+        clock.Advance(TimeSpan.FromSeconds(301));
+        Assert.Equal(CountryDataState.Start, (await CountryData()).State);
+    }
+
+    [PostgresFact]
+    public async Task FiveNewCountriesEachDayAndNoStartWithoutSearches()
+    {
+        foreach (var country in new[] { "AM", "AZ", "BH", "BD", "BT" })
+            Assert.Equal(CountryDataState.Start, (await CountryData(country)).State);
+        Assert.Equal(CountryDataState.DailyLimit, (await CountryData("BN")).State);
+        clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal(CountryDataState.SearchBudget, (await CountryData("BN", searchLimit: 0)).State);
+        Assert.Equal(CountryDataState.Start, (await CountryData("BN")).State);
+    }
+
+    [PostgresFact]
+    public async Task AnOnDemandRunDeletesOldItemsOfItsCountryOnly()
+    {
+        await StoreOldItem("old-thai", mock: false);
+        await Collect("MN", "new-mongolian");
+        Assert.Equal(["new-mongolian", "old-thai"], await Titles());
+        clock.Advance(TimeSpan.FromDays(200));
+        await Collect("TH", "new-thai");
+        Assert.Equal(["new-mongolian", "new-thai"], await Titles());
+    }
+
     private sealed class FakeClock : TimeProvider
     {
         private DateTimeOffset now = new(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);

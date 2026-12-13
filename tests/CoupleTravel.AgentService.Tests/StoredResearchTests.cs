@@ -125,6 +125,7 @@ public sealed class StoredResearchTests
 
     private sealed class Store(CountryContent content) : ICollectionStore
     {
+        public Task<CountryDataPlan> CountryDataAsync(CountryDataRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<CountryContent> ContentAsync(string country, CancellationToken ct) => Task.FromResult(content);
         public Task<CollectionLease?> StartAsync(StartCollectionRun request, CancellationToken ct) => throw new NotSupportedException();
         public Task<SavedItems> SaveAsync(Guid runId, SaveCollectedItems request, CancellationToken ct) => throw new NotSupportedException();

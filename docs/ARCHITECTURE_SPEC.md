@@ -1,7 +1,7 @@
 # Project Architecture Specification
 
 Purpose: this document defines the mandatory architecture rules for CoupleTravel AI across both repositories. Do not deviate from these rules without an approved update to this file and `docs/PROJECT_MEMORY.md`.
-Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, R4, R5, and R6)**
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, R4, R5, R6, and R7)**
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -233,10 +233,31 @@ Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner ques
 | Weekly schedule | At most one weekly run in 7 days. A failed run also counts. The schedule is off by default. |
 | One run | Only one collection run is active at a time. A token and a lease fence its writes. |
 | Manual run | Internal route of the Agent Service. No public route. |
-| Fresh data | Data newer than 30 days is used without a new collection (from R7). |
-| Same new country | One collection runs. All jobs that need it wait (from R7). |
-| User cancel | The collection finishes and is stored (from R7). |
-| Workers | At most 2 of the 4 workers serve jobs that need a new collection (from R7). |
+| Fresh data | A real note on a real item that a search found in the last 30 days. Such data needs no new collection. |
+
+### Research on demand (from R7)
+
+| Rule | Value |
+| --- | --- |
+| Mode | `Stored` only. `Mock` reads no stored content and never waits. |
+| Order | The gatekeeper runs first. A rejected request starts no collection. |
+| Job status | A job that waits has the status `WaitingForCollection`. |
+| Same new country | One collection runs. All jobs that need it wait. |
+| One run for each country | A country has at most one active run. On-demand runs of different countries can run at the same time. A weekly or manual run waits for all runs. |
+| Workers | A waiting job does not hold a worker slot. At most 2 collections of research jobs run at the same time. |
+| Job time | A wait has its own limit of 900 seconds. The job limit of 300 seconds starts again after the wait. |
+| User cancel | The collection finishes and is stored. |
+| One attempt | One on-demand run for each country in 24 hours, also after a failure. An abandoned run does not count here. |
+| Daily limit | At most 5 on-demand runs in one UTC day. |
+| Old data, no refresh | The job ranks the old content and adds a warning. |
+| Deletion | An on-demand run deletes old items of its own country only. |
+
+| Result with no stored content | Job `errorCode` |
+| --- | --- |
+| The monthly search count is used up. | `search_budget` |
+| The daily limit is used up. | `new_country_limit` |
+| The collection finds too little, or the country had its attempt. | `too_little_content` |
+| The collection fails for another reason. | `collection_failed` |
 
 ### Cost limits (AI from R2, search from R4)
 

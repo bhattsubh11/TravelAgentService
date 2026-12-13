@@ -9,6 +9,8 @@ public sealed class CollectionController(CollectionRepository collection) : Cont
     [HttpPost("runs")]
     public async Task<IActionResult> Start(StartCollectionRun command, CancellationToken ct) =>
         await collection.StartAsync(command, ct) is { } lease ? Ok(lease) : NoContent();
+    [HttpPost("country-data")]
+    public Task<CountryDataPlan> CountryData(CountryDataRequest command, CancellationToken ct) => collection.CountryDataAsync(command.Country, command.Start, ct);
     [HttpGet("runs/{runId:guid}")]
     public async Task<ActionResult<CollectionRunView>> Get(Guid runId, CancellationToken ct) =>
         await collection.GetAsync(runId, ct) is { } run ? Ok(run) : NotFound();

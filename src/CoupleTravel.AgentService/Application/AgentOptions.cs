@@ -13,6 +13,8 @@ public sealed class WorkerOptions
     [Range(10, 300)] public int LeaseSeconds { get; init; } = 60;
     [Range(1, 60)] public int RenewSeconds { get; init; } = 15;
     [Range(1, 3600)] public int JobTimeoutSeconds { get; init; } = 300;
+    // The extra time that a job can wait for the collection of its country.
+    [Range(1, 7200)] public int CollectionWaitSeconds { get; init; } = 900;
     [Range(10, 10000)] public int PollMilliseconds { get; init; } = 1000;
 }
 // Mock: research results are fixtures. Stored: results come from stored content of live collection runs.
@@ -25,8 +27,15 @@ public sealed class CollectionOptions
 {
     // The weekly schedule. It is off by default, because a live search uses the provider plan.
     public bool Enabled { get; init; }
-    // The weekly group. A manual run can name countries from this list only.
+    // The weekly group.
     public List<CoupleTravel.Contracts.CountryInfo> Countries { get; set; } = [];
+    // The other countries. A search or a manual run collects them.
+    public List<CoupleTravel.Contracts.CountryInfo> OtherCountries { get; set; } = [];
+    public IEnumerable<CoupleTravel.Contracts.CountryInfo> AllCountries => Countries.Concat(OtherCountries);
+    // Research on demand: the searches for one new country, and the collections that run at the same time.
+    [Range(1, 100)] public int MaxSearchesPerNewCountry { get; init; } = 10;
+    [Range(1, 8)] public int MaxNewCountryRuns { get; init; } = 2;
+    [Range(1, 60)] public int RunningCheckSeconds { get; init; } = 5;
     [Range(1, 100)] public int MaxSearchesPerRun { get; init; } = 100;
     [Range(1, 10)] public int ResultsPerSearch { get; init; } = 10;
     [Range(1, 1440)] public int CheckMinutes { get; init; } = 60;

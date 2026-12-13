@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using CoupleTravel.AgentService.Agents;
 using CoupleTravel.AgentService.Application;
+using CoupleTravel.AgentService.Collection;
 using CoupleTravel.AgentService.Harness;
 using CoupleTravel.AgentService.Orchestration;
 using CoupleTravel.Contracts;
@@ -102,7 +103,7 @@ public sealed class GatekeeperTests
     public async Task SearchQueriesNeverHoldUserFreeText(string? destination)
     {
         var search = new SearchSpy();
-        var agent = new MockResearchAgent(Harness(search), Options.Create(new AgentConcurrency()));
+        var agent = new MockResearchAgent(Harness(search), Options.Create(new AgentConcurrency()), Options.Create(new CollectionOptions()));
         var request = Request("purple lanterns near quiet beaches", destination, "Kolkata");
         var places = await agent.DiscoverAsync(request, default);
         var batch = await agent.CollectAsync(request, places, default);
@@ -124,7 +125,7 @@ public sealed class GatekeeperTests
         var harness = Harness(search, new GuardStub(_ => Allow));
         var database = new RecordingDatabase();
         var orchestrator = new TravelAgentOrchestrator(database, new GatekeeperAgent(harness, NullLogger<GatekeeperAgent>.Instance),
-            new MockResearchAgent(harness, Options.Create(new AgentConcurrency())), null!);
+            new FixtureCountryData(), new MockResearchAgent(harness, Options.Create(new AgentConcurrency()), Options.Create(new CollectionOptions())), null!);
         var lease = new JobLease(new(Guid.NewGuid(), Request("www.evil.example"), JobStatus.PreparingResearch,
             DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, "test", 1, null, []), Guid.NewGuid());
         await Assert.ThrowsAsync<RequestRejectedException>(() => orchestrator.ExecuteAsync(lease, default));

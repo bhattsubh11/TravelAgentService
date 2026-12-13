@@ -608,6 +608,55 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `6d
 
 ---
 
+## 1O. Research Cycle R7 (Done): Research on Demand and Wait Screen
+
+Status: **Implemented and validated** (2026-12-13). Not committed.
+
+### 1O.1 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Contract (public) | New job status `WaitingForCollection`. `ListCountries` returns 40 countries. |
+| Contract (internal) | Trigger `OnDemand`. `CountryDataRequest`, `CountryDataPlan`, `CountryDataState`. |
+| Database Service | Route `POST internal/v1/collection/country-data`. On-demand runs of different countries can run together. No migration. |
+| Agent Service | `CountryCollections`, `StoredCountryData`. A waiting job gives its worker slot back. Setting `Collection:OtherCountries`. |
+| Business Service | `Countries:Supported` is removed. `Countries:Collectable` is the public list. |
+| Smoke | `smoke.py` checks a new country in `Stored` mode. |
+| UI | Wait message and wait step. Poll each 2 seconds. Three new error messages. Country names from the list. The progress page shows the real traveller count (it showed "2 travellers"). |
+
+### 1O.2 Rules that the plan did not state
+
+| Rule | Reason |
+| --- | --- |
+| One on-demand attempt for each country in 24 hours. | A country with little content would use 10 searches on each request. |
+| Old content that cannot be refreshed is ranked with a warning. | An old result helps more than a failure. The user can change this. |
+| A waiting job holds no worker slot. | Fast searches are never blocked. |
+| The wait has its own time limit of 900 seconds. | A collection with AI calls can take more than 300 seconds. |
+| A refresh of old content also counts in the 5 each day. | It costs the same as a new country. |
+
+### 1O.3 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` with a disposable database | `132` passed, `2` skipped (live provider tests). |
+| `smoke.py` on a disposable database | Passed. A new country showed `WaitingForCollection`. The next search did not wait. |
+| `compose-smoke.ps1` | Passed (mock). |
+| UI | `typecheck`, `lint`, `94` tests, and `build` passed. |
+| Real browser | Not checked. |
+| Paid calls | Not run. |
+
+### 1O.4 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| No live run | The real wait time and the content quality of a new country are not known. |
+| Waiting jobs | Their number has no limit. Each one renews its lease each 15 seconds. |
+| Service restart | A collection that stops with its service is marked `abandoned` after 300 seconds. Waiting jobs then start it again. |
+| Daily limit | The day is the UTC day. |
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
 
 > This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.

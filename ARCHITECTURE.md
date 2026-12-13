@@ -46,7 +46,7 @@ This repository contains five independently deployable ASP.NET Core services, tw
 
 Business Service implements a hybrid operation architecture:
 1. Each public action has one dedicated `IOperationHandler<TInput, TOutput>` in `src/CoupleTravel.BusinessService/Operations/Operations.cs`:
-   - `StartResearchHandler` (checks `request.Country` against `Countries:Supported` and creates the job)
+   - `StartResearchHandler` (checks `request.Country` against `Countries:Collectable` and creates the job)
    - `GetJobStatusHandler`
    - `GetResultsHandler`
    - `CancelResearchHandler`
@@ -74,6 +74,8 @@ stateDiagram-v2
     [*] --> Queued
     Queued --> PreparingResearch: atomic claim
     PreparingResearch --> DiscoveringDestinations
+    PreparingResearch --> WaitingForCollection: no recent content
+    WaitingForCollection --> DiscoveringDestinations
     DiscoveringDestinations --> CollectingSources
     CollectingSources --> EvaluatingSources
     EvaluatingSources --> RankingDestinations
@@ -107,6 +109,18 @@ stateDiagram-v2
 ### 4.2B Stored Research
 
 With `Research:Mode=Stored`, `StoredResearchAgent` replaces `MockResearchAgent`. It reads `GET internal/v1/collection/content/{country}` of the Database Service. It groups the notes by place and scores each place with `PlaceScores`. It makes no search and no AI call. The formulas are in `docs/ARCHITECTURE_SPEC.md` Section 6.
+
+### 4.2C Research on Demand
+
+With `Research:Mode=Stored`, `StoredCountryData` runs after the gatekeeper. It asks the Database Service for the state of the country (`POST internal/v1/collection/country-data`).
+
+| State | Action |
+| --- | --- |
+| `Fresh` | Rank from stored content. |
+| `Start` or `Running` | Set `WaitingForCollection`. Wait for `CountryCollections`. |
+| `Recent`, `DailyLimit`, `SearchBudget` | Rank old content with a warning. With no content, fail the job. |
+
+`CountryCollections` holds one task for each country. At most `MaxNewCountryRuns` collections run at the same time. A collection does not stop when its job ends. A waiting job gives its worker slot back.
 
 ### 4.2A Gatekeeper
 
@@ -185,6 +199,7 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 | `Concurrency:ExternalGateway` | `MaxConcurrentWebSearchRequests` | `5` |
 | `Worker` | `LeaseSeconds` / `RenewSeconds` | `60` / `15` |
 | `Worker` | `JobTimeoutSeconds` / `PollMilliseconds` | `300` / `1000` |
+| `Worker` | `CollectionWaitSeconds` | `900` |
 | `Tools` | `TimeoutSeconds` / `MaxInvocationsPerJob` | `30` / `100` |
 | `Tools` | `AiTimeoutSeconds` | `70` |
 | `ProviderPolicy` | `TimeoutSeconds` / `MaxRetries` / `MaxRetryDelaySeconds` | `25` / `2` / `10` |
@@ -193,8 +208,10 @@ Indexes cover unique `IdempotencyKey` and `(Status, LeaseExpiresAt, CreatedAt)` 
 | `Collection` (Agent Service) | `MaxSearchesPerRun` / `ResultsPerSearch` | `100` / `10` |
 | `Collection` (Database Service) | `RetentionDays` / `WeeklyIntervalDays` | `180` / `7` |
 | `Collection` (Database Service) | `RunLeaseSeconds` / `MonthlySearchLimit` | `300` / `1000` |
+| `Collection` (Agent Service) | `MaxSearchesPerNewCountry` / `MaxNewCountryRuns` | `10` / `2` |
+| `Collection` (Database Service) | `FreshDays` / `DailyNewCountryLimit` / `OnDemandRetryHours` | `30` / `5` / `24` |
 
-- Startup validation requires `RenewSeconds * 2 < LeaseSeconds`, valid ranking weight arrays, and unique two-letter uppercase codes in `Countries:Supported`.
+- Startup validation requires `RenewSeconds * 2 < LeaseSeconds`, valid ranking weight arrays, and unique two-letter uppercase codes in `Countries:Collectable`.
 - Internal HTTP reads and idempotent writes use `SafeRetry` (up to 2 retries with exponential backoff and jitter on connection failures or `502`/`503`/`504`). Job claims are never retried automatically.
 - External Gateway disables the OpenAI SDK's built-in retries and centralizes retry policy: OpenAI retries only explicit `429` responses (honoring `Retry-After` up to `MaxRetryDelaySeconds`), never ambiguous `5xx` generation responses.
 - Concurrency limits are **per container instance**, not fleet-wide quotas.

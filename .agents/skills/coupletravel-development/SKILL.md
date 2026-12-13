@@ -174,3 +174,11 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.20 Vitest Fails with a Lower-Case Drive Letter
 - A run from `c:\...` or `/c/...` failed with `Vitest failed to find the current suite`. No test ran.
 - **Fix:** In PowerShell, run `Set-Location C:\ProjectsETF\TravelAgent\TravelAgent` (capital `C`), then `npm test`.
+
+### 5.21 Test Hosts and the Research Mode
+- `Program.cs` of the Agent Service reads `Research:Mode` before the host is built. `ConfigureAppConfiguration` of a test host is too late.
+- **Fix:** Use `UseSetting("Research:Mode", "Stored")`.
+
+### 5.22 Gateway Rate Limit in `smoke.py`
+- A long smoke run gets `429` from the Gateway (60 requests each minute).
+- **Fix:** Call the Business Service port directly in the later steps.

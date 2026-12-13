@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using CoupleTravel.Common;
 using CoupleTravel.Contracts;
 using CoupleTravel.AgentService.Application;
+using CoupleTravel.AgentService.Harness;
 using CoupleTravel.AgentService.Workers;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -65,6 +66,40 @@ public sealed class WorkerTests
         Assert.Equal("too_little_content", Assert.Single(db.Failures).ErrorCode);
     }
     [Fact]
+    public async Task WaitingJobsDoNotHoldSlotsAndTheWaitIsNotWorkTime()
+    {
+        var db = new WorkerDatabase(3);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var agent = new WaitingOrchestrator(release.Task);
+        using var provider = Services(db, agent);
+        using var worker = new ResearchWorker(provider.GetRequiredService<IServiceScopeFactory>(),
+            Options.Create(new WorkerOptions { PollMilliseconds = 10, LeaseSeconds = 10, RenewSeconds = 2, JobTimeoutSeconds = 1 }),
+            Options.Create(new AgentConcurrency { MaxConcurrentResearchJobs = 1 }), NullLogger<ResearchWorker>.Instance);
+        await worker.StartAsync(default);
+        // One slot, but all three jobs run: each waiting job gives its slot back.
+        await agent.AllStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(1500);
+        release.SetResult();
+        await agent.AllDone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(default);
+        Assert.Empty(db.Failures);
+    }
+    [Theory]
+    [InlineData("new_country_limit")]
+    [InlineData("search_budget")]
+    public async Task ACountryThatCannotBeCollectedIsStoredWithItsErrorCode(string code)
+    {
+        var db = new WorkerDatabase(1);
+        var agent = new TestOrchestrator(1, 0)
+        { Failure = code == "search_budget" ? new ToolFailureException(code) : new CountryUnavailableException(code) };
+        using var provider = Services(db, agent);
+        using var worker = Worker(provider, timeout: 5);
+        await worker.StartAsync(default);
+        await db.Failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(default);
+        Assert.Equal(code, Assert.Single(db.Failures).ErrorCode);
+    }
+    [Fact]
     public async Task LeaseRevocationCancelsExecutionWithoutOverwritingTerminalStatus()
     {
         var db = new WorkerDatabase(1) { RevokeLease = true };
@@ -77,12 +112,29 @@ public sealed class WorkerTests
         Assert.Empty(db.Failures);
         Assert.Equal(0, agent.Active);
     }
-    private static ServiceProvider Services(WorkerDatabase db, TestOrchestrator orchestrator) => new ServiceCollection()
+    private static ServiceProvider Services(WorkerDatabase db, ITravelAgentOrchestrator orchestrator) => new ServiceCollection()
         .AddSingleton<IDatabaseServiceClient>(db).AddSingleton<ITravelAgentOrchestrator>(orchestrator)
         .AddScoped<JobContext>().BuildServiceProvider();
     private static ResearchWorker Worker(IServiceProvider provider, int timeout, int renew = 2) => new(
         provider.GetRequiredService<IServiceScopeFactory>(), Options.Create(new WorkerOptions { PollMilliseconds = 10, LeaseSeconds = 10, RenewSeconds = renew, JobTimeoutSeconds = timeout }),
         Options.Create(new AgentConcurrency { MaxConcurrentResearchJobs = 2 }), NullLogger<ResearchWorker>.Instance);
+    // Reports a wait, as the country data service does, and then waits for the collection.
+    private sealed class WaitingOrchestrator(Task collection) : ITravelAgentOrchestrator
+    {
+        private int started, done;
+        public TaskCompletionSource AllStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllDone { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task ExecuteAsync(JobLease lease, CancellationToken ct)
+        {
+            // The job context of this scope is the one that carries this job.
+            var job = JobCorrelationHandler.Current.Value!;
+            job.StartWait();
+            if (Interlocked.Increment(ref started) == 3) AllStarted.TrySetResult();
+            await collection.WaitAsync(ct);
+            job.EndWait();
+            if (Interlocked.Increment(ref done) == 3) AllDone.TrySetResult();
+        }
+    }
     private sealed class TestOrchestrator(int total, int delay) : ITravelAgentOrchestrator
     {
         public int Active, Peak, Finished;

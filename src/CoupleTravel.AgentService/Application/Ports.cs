@@ -12,8 +12,16 @@ public interface IGatekeeperAgent
 }
 public sealed class RequestRejectedException(string reason) : Exception("request_rejected") { public string Reason { get; } = reason; }
 public sealed class GatekeeperUnavailableException() : Exception("gatekeeper_unavailable");
-// The stored content has no place that fits the request.
-public sealed class TooLittleContentException() : Exception("too_little_content");
+// The stored content has no place that fits the request. NoContent: nothing is stored for the country.
+public sealed class TooLittleContentException(bool noContent = false) : Exception("too_little_content") { public bool NoContent { get; } = noContent; }
+// The country has no stored content, and it could not be collected. Code is the job error code.
+public sealed class CountryUnavailableException(string code) : Exception(code) { public string Code { get; } = code; }
+public interface ICountryData
+{
+    // Returns when the stored content of the country can be ranked. onWait runs before a wait for a collection.
+    // Null: the content is new enough. Else: the reason why it could not be collected again.
+    Task<string?> EnsureAsync(string country, Func<Task> onWait, CancellationToken ct);
+}
 // Name is shown to the user. SearchName goes into search queries and never holds user free text.
 public sealed record Place(string Name, string SearchName);
 public interface IResearchAgent
@@ -48,6 +56,8 @@ public interface ICollectionStore
     Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes request, CancellationToken ct);
     Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct);
     Task<CountryContent> ContentAsync(string country, CancellationToken ct);
+    // Fresh, or the lease of a new on-demand run, or the reason why no run starts.
+    Task<CountryDataPlan> CountryDataAsync(CountryDataRequest request, CancellationToken ct);
 }
 // The monthly count of web searches. The Database Service stores it.
 public interface ISearchBudget

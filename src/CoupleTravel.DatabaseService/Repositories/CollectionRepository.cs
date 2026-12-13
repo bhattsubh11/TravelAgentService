@@ -14,6 +14,11 @@ public sealed class CollectionStorageOptions
     [Range(1, 365)] public int WeeklyIntervalDays { get; init; } = 7;
     [Range(60, 3600)] public int RunLeaseSeconds { get; init; } = 300;
     [Range(0, 1000000)] public int MonthlySearchLimit { get; init; } = 1000;
+    // Research on demand: data newer than this is used without a new collection.
+    [Range(1, 365)] public int FreshDays { get; init; } = 30;
+    [Range(0, 100)] public int DailyNewCountryLimit { get; init; } = 5;
+    // One on-demand attempt for each country in this period, also after a failure.
+    [Range(0, 720)] public int OnDemandRetryHours { get; init; } = 24;
 }
 
 public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock, IOptions<CollectionStorageOptions> options)
@@ -25,19 +30,14 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
     // Returns null when a weekly run is not due, or when another run is active.
     public async Task<CollectionLease?> StartAsync(StartCollectionRun command, CancellationToken ct)
     {
-        if (!Enum.IsDefined(command.Trigger) || command.Countries.Count is < 1 or > 60 || !command.Countries.All(IsCountry))
+        if (command.Trigger is not (CollectionTrigger.Weekly or CollectionTrigger.Manual) || command.Countries.Count is < 1 or > 60 || !command.Countries.All(IsCountry))
             throw new ApiException(400, "invalid_collection");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // One caller at a time decides whether a run starts.
-        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(727001)", ct);
+        await LockStartAsync(ct);
         var now = Now;
         var running = nameof(CollectionStatus.Running);
-        foreach (var stale in await db.CollectionRuns.Where(x => x.Status == running && x.LeaseExpiresAt <= now).ToListAsync(ct))
-        {
-            stale.Status = nameof(CollectionStatus.Failed); stale.ErrorCode = "abandoned"; stale.FinishedAt = now;
-            stale.LeaseToken = null; stale.LeaseExpiresAt = null;
-        }
-        await db.SaveChangesAsync(ct);
+        // A weekly or manual run waits for all other runs, on-demand runs included.
         var blocked = await db.CollectionRuns.AnyAsync(x => x.Status == running, ct);
         if (!blocked && command.Trigger == CollectionTrigger.Weekly)
         {
@@ -47,18 +47,82 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
             blocked = await db.CollectionRuns.AnyAsync(x => x.Trigger == weekly && x.StartedAt > due, ct);
         }
         if (blocked) { await tx.CommitAsync(ct); return null; }
+        var lease = Add(command.Trigger, command.Countries);
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return lease;
+    }
+
+    // Decides for one research job whether its country must be collected first.
+    // On-demand runs of different countries can run at the same time. One country has one active run.
+    public async Task<CountryDataPlan> CountryDataAsync(string country, bool start, CancellationToken ct)
+    {
+        if (!IsCountry(country)) throw new ApiException(400, "invalid_collection");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockStartAsync(ct);
+        var (state, lease) = await DecideAsync(country, start, ct);
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return new(state, lease);
+    }
+
+    private async Task<(CountryDataState, CollectionLease?)> DecideAsync(string country, bool start, CancellationToken ct)
+    {
+        var now = Now;
+        var running = nameof(CollectionStatus.Running);
+        var listed = JsonSerializer.Serialize(new[] { country });
+        var runs = db.CollectionRuns.Where(x => EF.Functions.JsonContains(x.CountriesJson, listed));
+        var onDemand = nameof(CollectionTrigger.OnDemand);
+        var active = await runs.Where(x => x.Status == running).Select(x => x.Trigger).ToListAsync(ct);
+        // A new country is shown when its collection is complete, not while it is partly read.
+        if (active.Contains(onDemand)) return (CountryDataState.Running, null);
+        // Fresh: a real note stands on a real item that a search found lately.
+        var since = now.AddDays(-options.Value.FreshDays);
+        if (await (from note in db.PlaceNotes
+                   join item in db.ContentItems on note.ItemId equals item.Id
+                   where note.Country == country && !note.IsMock && !item.IsMock && item.LastSeenAt > since
+                   select note.Id).AnyAsync(ct)) return (CountryDataState.Fresh, null);
+        // A weekly or manual run collects this country now.
+        if (active.Count > 0) return (CountryDataState.Running, null);
+        // A run that stopped with its service ("abandoned") can start again.
+        var retryAfter = now.AddHours(-options.Value.OnDemandRetryHours);
+        if (await runs.AnyAsync(x => x.Trigger == onDemand && x.StartedAt > retryAfter && x.ErrorCode != "abandoned", ct))
+            return (CountryDataState.Recent, null);
+        // The day is the UTC day.
+        var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
+        if (await db.CollectionRuns.CountAsync(x => x.Trigger == onDemand && x.StartedAt >= today, ct) >= options.Value.DailyNewCountryLimit)
+            return (CountryDataState.DailyLimit, null);
+        var month = Month;
+        var used = await db.SearchUsage.AsNoTracking().Where(x => x.Month == month).Select(x => x.Count).SingleOrDefaultAsync(ct);
+        if (used >= options.Value.MonthlySearchLimit) return (CountryDataState.SearchBudget, null);
+        return (CountryDataState.Start, start ? Add(CollectionTrigger.OnDemand, [country]) : null);
+    }
+
+    // One caller at a time decides whether a run starts. A run that lost its lease is marked as failed first.
+    private async Task LockStartAsync(CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(727001)", ct);
+        var now = Now;
+        var running = nameof(CollectionStatus.Running);
+        foreach (var stale in await db.CollectionRuns.Where(x => x.Status == running && x.LeaseExpiresAt <= now).ToListAsync(ct))
+        {
+            stale.Status = nameof(CollectionStatus.Failed); stale.ErrorCode = "abandoned"; stale.FinishedAt = now;
+            stale.LeaseToken = null; stale.LeaseExpiresAt = null;
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private CollectionLease Add(CollectionTrigger trigger, IReadOnlyList<string> countries)
+    {
         var run = new CollectionRunRow
         {
             Id = Guid.NewGuid(),
-            Trigger = command.Trigger.ToString(),
-            Status = running,
-            CountriesJson = JsonSerializer.Serialize(command.Countries),
-            StartedAt = now,
+            Trigger = trigger.ToString(),
+            Status = nameof(CollectionStatus.Running),
+            CountriesJson = JsonSerializer.Serialize(countries),
+            StartedAt = Now,
             LeaseToken = Guid.NewGuid(),
             LeaseExpiresAt = Lease
         };
         db.Add(run);
-        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return new(run.Id, run.LeaseToken.Value);
     }
 
@@ -129,9 +193,18 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
             // A run that saw mock data only must not delete stored real data.
             var cutoff = now.AddDays(-options.Value.RetentionDays);
             var live = run.HasLiveItems;
-            run.ItemsDeleted = await db.ContentItems.Where(x => x.LastSeenAt < cutoff && (live || x.IsMock)).ExecuteDeleteAsync(ct);
+            var items = db.ContentItems.Where(x => x.LastSeenAt < cutoff && (live || x.IsMock));
+            var questions = db.CollectionQuestions.Where(x => x.AskedAt < cutoff);
+            // An on-demand run deletes old data of its own country only. Other runs can be active.
+            if (run.Trigger == nameof(CollectionTrigger.OnDemand))
+            {
+                var countries = JsonSerializer.Deserialize<List<string>>(run.CountriesJson)!;
+                items = items.Where(x => countries.Contains(x.Country));
+                questions = questions.Where(x => countries.Contains(x.Country));
+            }
+            run.ItemsDeleted = await items.ExecuteDeleteAsync(ct);
             // The notes go with their items. Old questions can be asked again.
-            await db.CollectionQuestions.Where(x => x.AskedAt < cutoff).ExecuteDeleteAsync(ct);
+            await questions.ExecuteDeleteAsync(ct);
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return View(run);

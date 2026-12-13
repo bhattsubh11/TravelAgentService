@@ -118,6 +118,9 @@ public sealed class CollectorTests
         Assert.Empty(weekly.Except(Codes(business.GetProperty("Collectable"))));
         Assert.Empty(Codes(business.GetProperty("Collectable")).Intersect(excluded));
         Assert.Equal(11, excluded.Count);
+        // The Agent Service can name each country that the website offers.
+        var other = Codes(Read("CoupleTravel.AgentService").GetProperty("Collection").GetProperty("OtherCountries"));
+        Assert.Equal(Codes(business.GetProperty("Collectable")).Order(), weekly.Concat(other).Order());
     }
 
     [Fact]
@@ -373,6 +376,7 @@ public sealed class CollectorTests
             Blocked.AddRange(request.BlockedItemIds);
             return Task.FromResult(new SavedNotes(request.Notes.Count));
         }
+        public Task<CountryDataPlan> CountryDataAsync(CountryDataRequest request, CancellationToken ct) => throw new NotSupportedException();
         public Task<CountryContent> ContentAsync(string country, CancellationToken ct) => throw new NotSupportedException();
         public Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct) => Task.FromResult(new CountryKnowledge(
             Notes.GroupBy(n => n.Place).Select(g => new KnownPlace(g.Key, [DateTimeOffset.UtcNow], 0)).ToList(), PastQuestions));

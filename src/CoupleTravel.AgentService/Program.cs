@@ -19,8 +19,8 @@ builder.Services.AddOptions<RankingOptions>().Configure(o =>
 })
     .Validate(o => RankingOptions.Valid(o.SourceWeights, 5) && RankingOptions.Valid(o.DestinationWeights, 6), "Ranking weights must sum to one.").ValidateOnStart();
 builder.Services.AddOptions<CollectionOptions>().BindConfiguration("Collection").ValidateDataAnnotations()
-    .Validate(o => o.Countries.Count > 0 && o.Countries.All(c => c.Code.Length == 2 && c.Code.All(char.IsAsciiLetterUpper) && !string.IsNullOrWhiteSpace(c.Name))
-        && o.Countries.Select(c => c.Code).Distinct().Count() == o.Countries.Count, "Collection:Countries must list unique two-letter uppercase codes with names.").ValidateOnStart();
+    .Validate(o => o.Countries.Count > 0 && o.AllCountries.All(c => c.Code.Length == 2 && c.Code.All(char.IsAsciiLetterUpper) && !string.IsNullOrWhiteSpace(c.Name))
+        && o.AllCountries.Select(c => c.Code).Distinct().Count() == o.AllCountries.Count(), "Collection:Countries and OtherCountries must list unique two-letter uppercase codes with names.").ValidateOnStart();
 builder.Services.AddTransient<JobCorrelationHandler>();
 builder.Services.AddHttpClient<IDatabaseServiceClient, DatabaseServiceClient>(c =>
 {
@@ -59,8 +59,17 @@ builder.Services.AddScoped<SearchPlannerAgent>();
 // An unknown mode stops the service at startup.
 var research = builder.Configuration.GetSection("Research").Get<ResearchOptions>() ?? new();
 if (!Enum.IsDefined(research.Mode)) throw new InvalidOperationException("Research:Mode must be Mock or Stored.");
-if (research.Mode == ResearchMode.Stored) builder.Services.AddScoped<IResearchAgent, StoredResearchAgent>();
-else builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
+if (research.Mode == ResearchMode.Stored)
+{
+    builder.Services.AddScoped<IResearchAgent, StoredResearchAgent>();
+    builder.Services.AddScoped<ICountryData, StoredCountryData>();
+}
+else
+{
+    builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
+    builder.Services.AddScoped<ICountryData, FixtureCountryData>();
+}
+builder.Services.AddSingleton<CountryCollections>();
 builder.Services.AddScoped<IRankingAgent, RankingAgent>();
 builder.Services.AddScoped<IDestinationRankingService, DestinationRankingService>();
 builder.Services.AddScoped<ITravelAgentOrchestrator, TravelAgentOrchestrator>();

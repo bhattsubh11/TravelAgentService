@@ -34,7 +34,7 @@ public sealed class StoredResearchAgent(ICollectionStore store, IDestinationRank
         newest = mentions.Count == 0 ? default : mentions.Max(m => m.Date);
         var found = places.Where(p => Fits(request, p.Key, p.Value))
             .Select(p => Name(p.Value)).Order(StringComparer.Ordinal).Select(name => new Place(name, name)).ToList();
-        return found.Count > 0 ? found : throw new TooLittleContentException();
+        return found.Count > 0 ? found : throw new TooLittleContentException(mentions.Count == 0);
     }
 
     public Task<ResearchBatch> CollectAsync(ResearchRequest request, IReadOnlyList<Place> destinations, CancellationToken ct)
@@ -85,7 +85,7 @@ public sealed class StoredResearchAgent(ICollectionStore store, IDestinationRank
     private bool Fits(ResearchRequest request, string placeKey, List<Mention> mentions)
     {
         var wanted = AiText.Key((request.Destination ?? "").Split(',')[0]);
-        var country = options.Value.Countries.FirstOrDefault(c => c.Code == request.Country)?.Name ?? "";
+        var country = options.Value.AllCountries.FirstOrDefault(c => c.Code == request.Country)?.Name ?? "";
         if (wanted.Length == 0 || wanted == AiText.Key(country)) return true;
         return AiText.HasWords(placeKey, wanted) || mentions.Any(m =>
             AiText.HasWords(AiText.Key(m.Item.Title), wanted) || AiText.HasWords(AiText.Key(m.Item.Snippet), wanted));

@@ -31,9 +31,7 @@ public sealed class OperationValidationException(string field, string message) :
 
 public sealed class CountryOptions
 {
-    // The website offers these countries. ListCountries returns them.
-    public List<CountryInfo> Supported { get; set; } = [];
-    // All countries whose content can be collected. The website gets this list in cycle R7.
+    // All countries whose content can be collected. ListCountries returns them.
     public List<CountryInfo> Collectable { get; set; } = [];
     // Countries with a serious safety warning.
     public List<string> Excluded { get; set; } = [];
@@ -44,7 +42,7 @@ public sealed class StartResearchHandler(IDatabaseServiceClient database, IOptio
 {
     public Task<JobView> HandleAsync(StartResearchInput input, CancellationToken ct)
     {
-        if (!countries.Value.Supported.Any(c => c.Code == input.Request.Country))
+        if (!countries.Value.Collectable.Any(c => c.Code == input.Request.Country))
             throw new OperationValidationException("country", "Country not supported.");
         return database.CreateAsync(new(input.Request, input.CorrelationId, input.IdempotencyKey), ct);
     }
@@ -68,7 +66,7 @@ public sealed class CancelResearchHandler(IDatabaseServiceClient database) : IOp
 public sealed class ListCountriesHandler(IOptions<CountryOptions> countries) : IOperationHandler<Unit, IReadOnlyList<CountryInfo>>
 {
     public Task<IReadOnlyList<CountryInfo>> HandleAsync(Unit input, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<CountryInfo>>(countries.Value.Supported.OrderBy(c => c.Name, StringComparer.Ordinal).ToList());
+        Task.FromResult<IReadOnlyList<CountryInfo>>(countries.Value.Collectable.OrderBy(c => c.Name, StringComparer.Ordinal).ToList());
 }
 
 public static class OperationRegistration

@@ -1,6 +1,6 @@
 # UI and Middle-Tier Integration Specification
 
-Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0 and R2 on 2026-12-12)**.
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, and R7)**.
 Style: ASD-STE100 (Simplified Technical English).
 Related files: [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`docs/ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md), [`docs/RESEARCH_PLAN.md`](RESEARCH_PLAN.md), [`docs/openapi.json`](openapi.json), [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md).
 
@@ -139,7 +139,7 @@ The middle tier also accepts the simple word forms of a topic, for example `beac
 
 The UI uses these values without change:
 
-`Queued`, `PreparingResearch`, `DiscoveringDestinations`, `CollectingSources`, `EvaluatingSources`, `RankingDestinations`, `Completed`, `Failed`, `Cancelled`.
+`Queued`, `PreparingResearch`, `WaitingForCollection`, `DiscoveringDestinations`, `CollectingSources`, `EvaluatingSources`, `RankingDestinations`, `Completed`, `Failed`, `Cancelled`.
 
 - The final states are `Completed`, `Failed`, and `Cancelled`.
 - The UI shows progress from `status` and from the `stages` history.
@@ -162,7 +162,7 @@ The UI uses these values without change:
 
 ### 3.5 Polling
 
-- The UI asks for the job status every 1 second.
+- The UI asks for the job status every 2 seconds (changed in R7).
 - On status 429 or a network error, the UI waits longer each time (exponential backoff).
 - The UI stops when the job reaches a final state, when the user leaves the page, or when the user cancels.
 
@@ -178,8 +178,9 @@ The public routes do not change in this plan. The Gateway does not change. R6 ad
 | R2 | Done. A rejected request makes the job `Failed` with `errorCode = "request_rejected"`. The UI shows a clear message. |
 | R2 | If the AI check does not answer, the job fails with `errorCode = "downstream_unavailable"`. |
 | R6 | Done. With `RESEARCH_MODE=Stored`, results come from stored content. A search with no fitting place fails with `errorCode = "too_little_content"`. |
-| R7 | A search for a country with no data, or data older than 30 days, waits for a collection. The page asks the user to wait. |
-| R7 | If the search budget is used up, the job fails with a clear message. |
+| R7 | Done. In `Stored` mode, a search for a country with no data, or data older than 30 days, has the status `WaitingForCollection`. The page asks the user to wait. |
+| R7 | Done. New error codes: `search_budget`, `new_country_limit`, `collection_failed`. |
+| R7 | Done. `ListCountries` returns all countries that can be collected (40). |
 | R8 | Real sources are not mock. Estimates are marked. Update `Research.cs`, `docs/openapi.json`, and `schema.d.ts`. |
 
 The gatekeeper checks the free text fields (`destination`, `origin`, `preferences`) from R2. The create route still returns `202`. The rejection shows on the job.
@@ -193,8 +194,6 @@ The plan does not define these items yet. The named cycle must define them.
 
 | Item | Define in |
 | --- | --- |
-| How the page knows that a job waits for a collection. | R7 |
-| Error code for budget used up. | R7 |
 | Names of the estimate flags. | R8 |
 
 ---

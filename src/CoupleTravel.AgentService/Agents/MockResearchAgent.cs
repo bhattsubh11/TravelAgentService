@@ -8,7 +8,8 @@ using Microsoft.Extensions.Options;
 namespace CoupleTravel.AgentService.Agents;
 
 // Explicit fixture agent. Scores and costs are simulated and never presented as verified travel advice.
-public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<AgentConcurrency> options) : IResearchAgent
+public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<AgentConcurrency> options,
+    IOptions<CollectionOptions> collection) : IResearchAgent
 {
     // Fixture candidates used when the request names only a country.
     private static readonly Dictionary<string, string[]> CountryFixtures = new()
@@ -25,7 +26,8 @@ public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<AgentConc
         ct.ThrowIfCancellationRequested();
         IReadOnlyList<Place> places;
         if (string.IsNullOrWhiteSpace(request.Destination))
-            places = CountryFixtures.TryGetValue(request.Country, out var fixtures) ? Known(fixtures) : Styled(request.Country);
+            places = CountryFixtures.TryGetValue(request.Country, out var fixtures) ? Known(fixtures)
+                : Styled(collection.Value.AllCountries.FirstOrDefault(c => c.Code == request.Country)?.Name ?? request.Country);
         else if (request.Destination.Contains("bali", StringComparison.OrdinalIgnoreCase))
             places = Known(["Ubud", "Uluwatu", "Nusa Dua", "Sidemen"]);
         else
@@ -65,7 +67,8 @@ public sealed class MockResearchAgent(AgentToolHarness tools, IOptions<AgentConc
                         new(Math.Clamp((double)(request.Budget / Math.Max(cost, 1m)), 0, 1), .95 - .06 * item.index, .9 - .05 * item.index, .7, .5, SeasonTable.Score(request.Country, request.DepartureDate)),
                         evidence.Select(s => s.Id).ToArray(), true));
                 }
-                catch (Exception e) when (e is ToolFailureException or CoupleTravel.Common.ApiException or HttpRequestException)
+                // A used up search count stops the job with its own error code.
+                catch (Exception e) when (e is ToolFailureException { Code: not "search_budget" } or CoupleTravel.Common.ApiException or HttpRequestException)
                 { warnings.Add($"Research branch failed for {item.Name}; error {e.GetType().Name}."); }
             });
         if (sources.Any(s => !s.IsMock))

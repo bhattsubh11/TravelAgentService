@@ -1,7 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 namespace CoupleTravel.Contracts;
 
-public enum JobStatus { Queued, PreparingResearch, DiscoveringDestinations, CollectingSources, EvaluatingSources, RankingDestinations, Completed, Failed, Cancelled }
+// WaitingForCollection: the job waits while the content of its country is collected. Most jobs do not pass it.
+public enum JobStatus { Queued, PreparingResearch, WaitingForCollection, DiscoveringDestinations, CollectingSources, EvaluatingSources, RankingDestinations, Completed, Failed, Cancelled }
 
 public sealed record ResearchRequest : IValidatableObject
 {

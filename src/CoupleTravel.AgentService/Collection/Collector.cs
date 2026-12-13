@@ -23,8 +23,9 @@ public sealed class Collector(ICollectionStore store, AgentToolHarness tools, IG
     private const int MaxBatchCharacters = 9000;
 
     // What happened in this run.
-    private sealed class Run(CollectionLease lease)
+    private sealed class Run(CollectionLease lease, int searchLimit)
     {
+        public int SearchLimit { get; } = searchLimit;
         public CollectionLease Lease { get; } = lease;
         public HashSet<string> Found { get; } = new(StringComparer.Ordinal);
         public int Searches;
@@ -39,14 +40,20 @@ public sealed class Collector(ICollectionStore store, AgentToolHarness tools, IG
     public async Task<CollectionRunView?> RunAsync(CollectionTrigger trigger, IReadOnlyList<CountryInfo> countries, CancellationToken ct)
     {
         var lease = await store.StartAsync(new(trigger, countries.Select(c => c.Code).ToList()), ct);
-        if (lease is null) return null;
+        return lease is null ? null : await RunAsync(lease, countries, options.Value.MaxSearchesPerRun, ct);
+    }
+
+    // A run that the store already started.
+    public async Task<CollectionRunView> RunAsync(CollectionLease lease, IReadOnlyList<CountryInfo> countries, int searchLimit,
+        CancellationToken ct)
+    {
         tools.AllowInvocations(options.Value.MaxToolCallsPerRun);
         var previous = JobCorrelationHandler.Current.Value;
         JobCorrelationHandler.Current.Value = new() { CorrelationId = lease.RunId.ToString("N") };
         using var scope = logger.BeginScope(new Dictionary<string, object> { ["CollectionRunId"] = lease.RunId });
         try
         {
-            var error = await CollectAsync(new(lease), countries, ct);
+            var error = await CollectAsync(new(lease, searchLimit), countries, ct);
             var run = await store.FinishAsync(lease.RunId, new(lease.Token, error is null, error, budget.SpentUsd), ct);
             logger.LogInformation("Collection run {RunId} finished {Status}: {Searches} searches, {Added} new items, {Notes} notes, {Deleted} deleted, {Cost} USD",
                 run.RunId, run.Status, run.Searches, run.ItemsAdded, run.NotesAdded, run.ItemsDeleted, run.AiCostUsd);
@@ -88,7 +95,7 @@ public sealed class Collector(ICollectionStore store, AgentToolHarness tools, IG
         // Question by question, so each country gets searches when the run limit cuts the list.
         var searches = Enumerable.Range(0, questions.Max(q => q.Questions.Count))
             .SelectMany(i => questions.Where(q => i < q.Questions.Count).Select(q => (q.Code, Query: q.Questions[i])))
-            .Take(options.Value.MaxSearchesPerRun - run.Searches);
+            .Take(run.SearchLimit - run.Searches);
         var failures = 0;
         var failed = false;
         foreach (var (country, query) in searches)
@@ -148,7 +155,7 @@ public sealed class Collector(ICollectionStore store, AgentToolHarness tools, IG
         IReadOnlyList<CountryInfo> countries, CancellationToken ct)
     {
         var perCountry = options.Value.PlannedSearchesPerCountry;
-        if (perCountry == 0 || run.Searches >= options.Value.MaxSearchesPerRun) return [];
+        if (perCountry == 0 || run.Searches >= run.SearchLimit) return [];
         var planned = new List<(string Code, string Question)>();
         foreach (var country in countries)
         {

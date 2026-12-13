@@ -9,6 +9,8 @@ public static class JobTransitions
         {
             (JobStatus.Queued, JobStatus.PreparingResearch) => true,
             (JobStatus.PreparingResearch, JobStatus.DiscoveringDestinations) => true,
+            (JobStatus.PreparingResearch, JobStatus.WaitingForCollection) => true,
+            (JobStatus.WaitingForCollection, JobStatus.DiscoveringDestinations) => true,
             (JobStatus.DiscoveringDestinations, JobStatus.CollectingSources) => true,
             (JobStatus.CollectingSources, JobStatus.EvaluatingSources) => true,
             (JobStatus.EvaluatingSources, JobStatus.RankingDestinations) => true,

@@ -55,6 +55,11 @@ public sealed class ApiTests
         Assert.Contains("correlationId", await missing.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync($"/api/v1/research/jobs/{Guid.NewGuid()}/results")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/v1/research/jobs/{Guid.NewGuid()}/cancel", null)).StatusCode);
+        // The website gets each country that can be collected.
+        var listed = await client.GetFromJsonAsync<List<CountryInfo>>("/api/v1/countries");
+        Assert.Equal(40, listed!.Count);
+        Assert.Contains(listed, c => c.Code == "MN" && c.Name == "Mongolia");
+        Assert.DoesNotContain(listed, c => c.Code == "PK");
         var openApiResponse = await client.GetAsync("/openapi/v1.json");
         Assert.Equal(HttpStatusCode.OK, openApiResponse.StatusCode);
         var openApiText = await openApiResponse.Content.ReadAsStringAsync();

@@ -1,7 +1,7 @@
 # Research plan: real research for CoupleTravel AI
 
 Purpose: this file is the approved plan for real research. Each cycle runs in its own tab.
-Status: **APPROVED** by the user on 2026-12-12. R0 to R6 are done.
+Status: **APPROVED** by the user on 2026-12-12. R0 to R7 are done.
 Related files: [`AGENTS.md`](../AGENTS.md), [`PROJECT_MEMORY.md`](PROJECT_MEMORY.md), [`CYCLE_MEMORY.md`](CYCLE_MEMORY.md), [`ARCHITECTURE_SPEC.md`](ARCHITECTURE_SPEC.md).
 
 ## Terms
@@ -156,7 +156,7 @@ At most 2 of the 4 workers may serve jobs that need a new collection.
 | R4 | Storage, weekly collector with fixed questions, country list. | A run stores items. A failed run deletes nothing. | Done (2026-12-13) |
 | R5 | Note reader and search planner. | Each note points to a stored item. Invented places are rejected. | Done (2026-12-13) |
 | R6 | Ranking formula. Search reads stored data. | Same data and input give the same order. | Done (2026-12-13) |
-| R7 | Research on demand and the wait screen. | A new country waits, then shows results. The next search is immediate. | Not started |
+| R7 | Research on demand and the wait screen. | A new country waits, then shows results. The next search is immediate. | Done (2026-12-13) |
 | R8 | UI and data flags. | Real sources are not mock. Estimates are marked. | Not started |
 | Later | Real flight and hotel prices, YouTube, Reddit, user votes, sign-in. | New plan. | Not started |
 

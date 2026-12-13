@@ -64,7 +64,7 @@ public sealed class RankingTests
     [Fact]
     public async Task WholeCountryRequestDiscoversCountryCandidates()
     {
-        var agent = new MockResearchAgent(null!, Options.Create(new AgentConcurrency()));
+        var agent = new MockResearchAgent(null!, Options.Create(new AgentConcurrency()), Options.Create(new CollectionOptions()));
         var names = await agent.DiscoverAsync(new ResearchRequest { Country = "JP", Budget = 1000, DurationDays = 5, Preferences = ["food"] }, default);
         Assert.Contains("Kyoto", names.Select(p => p.Name));
         var bali = await agent.DiscoverAsync(new ResearchRequest { Country = "ID", Destination = "Bali", Budget = 1000, DurationDays = 5, Preferences = ["food"] }, default);

@@ -131,7 +131,7 @@ A collection run searches fixed travel questions and stores title, link, short t
 
 | Item | Detail |
 | --- | --- |
-| Countries | `IN`, `TH`, `AE`, `MY`, `SG`, `VN`, `MV`, `LK`, `JP`, `ID`, `NP` (`Collection:Countries` of the Agent Service). |
+| Countries | Weekly: `IN`, `TH`, `AE`, `MY`, `SG`, `VN`, `MV`, `LK`, `JP`, `ID`, `NP` (`Collection:Countries` of the Agent Service). A manual run can also name a country of `Collection:OtherCountries`. |
 | Size | Five searches for each country. One full run makes `55` searches (`55` credits in Tavily mode). |
 | Weekly schedule | Off. Set `COLLECTION_ENABLED=true` in `.env` and start the stack again. |
 | Old items | Deleted after `180` days without a new find, only after a successful run. |
@@ -155,7 +155,16 @@ docker compose exec -T agent-service curl --silent -H 'Content-Type: application
 | `Mock` (default) | Sample places, costs, and scores. |
 | `Stored` | Places that live collection runs saved. Mock content never counts. No search and no AI call for the ranking. |
 
-Run a live collection before you use `Stored`. It costs Tavily credits and OpenAI calls. Without content, a job fails with `too_little_content`. After a change of `.env`, start the stack again.
+In `Stored` mode, a search collects its country first when the stored data is missing or older than `30` days. In live mode, this costs Tavily credits and OpenAI calls. After a change of `.env`, start the stack again.
+
+| New country rule | Value |
+| --- | --- |
+| Job status during the wait | `WaitingForCollection` |
+| Searches for one country | At most `10` |
+| New countries each day | At most `5`, then `new_country_limit` |
+| Attempts for one country | One in `24` hours |
+| Monthly search count used up | `search_budget` |
+| No usable content | `too_little_content` or `collection_failed` |
 
 ---
 
@@ -224,9 +233,10 @@ Example `202 Accepted` response:
 
 ### 3.3 Poll Status, Read Results, and Handle Errors
 
-- Poll `statusUrl` every `1` second. Use exponential backoff on `429` or network errors.
+- Poll `statusUrl` every `2` seconds. Use exponential backoff on `429` or network errors.
 - Normal status order:
   `Queued → PreparingResearch → DiscoveringDestinations → CollectingSources → EvaluatingSources → RankingDestinations → Completed`.
+- A job that waits for a new collection also shows `WaitingForCollection` after `PreparingResearch`.
 - Final states are `Completed`, `Failed`, and `Cancelled`.
 - A `409` on `resultsUrl` means the job is not complete yet. Do not treat `409` on `resultsUrl` as a completed job or fatal crash.
 - Results return `jobId`, `destinations`, `warnings`, and `isMock`. Each ranked destination contains `rank`, `name`, `estimatedCost`, `currency`, `score` (`0..100`), six normalized `components` (`budget`, `romance`, `preferences`, `season`, `convenience`, `confidence`), structured `explanation` (`summary`, `highlights`, `limitations`), `evidence`, and `isMock`. See [`docs/examples.http`](docs/examples.http) and [`docs/openapi.json`](docs/openapi.json).
