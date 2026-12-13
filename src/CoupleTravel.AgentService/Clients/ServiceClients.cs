@@ -20,6 +20,9 @@ public sealed class CollectionClient(HttpClient http) : ServiceClient(http), ICo
     public Task<CollectionLease?> StartAsync(StartCollectionRun r, CancellationToken ct) => SendAsync<CollectionLease?>(HttpMethod.Post, $"{Root}/runs", r, ct, false);
     public Task<SavedItems> SaveAsync(Guid runId, SaveCollectedItems r, CancellationToken ct) => SendAsync<SavedItems>(HttpMethod.Post, $"{Root}/runs/{runId}/items", r, ct, false);
     public Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun r, CancellationToken ct) => SendAsync<CollectionRunView>(HttpMethod.Post, $"{Root}/runs/{runId}/finish", r, ct, false);
+    public Task<IReadOnlyList<StoredItem>> UnreadAsync(string country, int limit, CancellationToken ct) => SendAsync<IReadOnlyList<StoredItem>>(HttpMethod.Get, $"{Root}/items/unread?country={country}&limit={limit}", null, ct);
+    public Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes r, CancellationToken ct) => SendAsync<SavedNotes>(HttpMethod.Post, $"{Root}/runs/{runId}/notes", r, ct, false);
+    public Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct) => SendAsync<CountryKnowledge>(HttpMethod.Get, $"{Root}/knowledge/{country}", null, ct);
     public Task<SearchReservation> ReserveAsync(CancellationToken ct) => SendAsync<SearchReservation>(HttpMethod.Post, $"{Root}/searches/reserve", null, ct, false);
     public async Task ReleaseAsync(CancellationToken ct) => await SendAsync<bool>(HttpMethod.Post, $"{Root}/searches/release", null, ct, false);
 }

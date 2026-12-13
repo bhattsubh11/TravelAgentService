@@ -19,20 +19,24 @@ public sealed class AgentToolHarness : IDisposable
     private readonly SemaphoreSlim concurrency;
     private readonly ILogger<AgentToolHarness> logger;
     private int invocations;
+    private int maxInvocations;
     public AgentToolHarness(IEnumerable<IAgentTool> registered, IOptions<ToolOptions> limits,
         IOptions<AgentConcurrency> fanout, ILogger<AgentToolHarness> log)
     {
         tools = registered.ToDictionary(t => t.Metadata.Name, StringComparer.Ordinal);
         options = limits.Value; logger = log;
+        maxInvocations = options.MaxInvocationsPerJob;
         concurrency = new(fanout.Value.MaxParallelAgentsPerJob);
     }
     public IReadOnlyList<ToolMetadata> Tools => tools.Values.Select(t => t.Metadata).ToList();
+    // A collection run makes more calls than a job. It raises the limit of its own scope.
+    public void AllowInvocations(int limit) => maxInvocations = limit;
     public async Task<TOutput> InvokeAsync<TInput, TOutput>(string name, TInput input, CancellationToken ct) where TInput : notnull
     {
         Validator.ValidateObject(input, new ValidationContext(input), true);
         if (!tools.TryGetValue(name, out var tool) || tool is not IAgentTool<TInput, TOutput> typed)
             throw new ToolFailureException("tool_contract_mismatch");
-        if (Interlocked.Increment(ref invocations) > options.MaxInvocationsPerJob) throw new ToolFailureException("tool_limit");
+        if (Interlocked.Increment(ref invocations) > maxInvocations) throw new ToolFailureException("tool_limit");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(tool.Metadata.UsesAi ? options.AiTimeoutSeconds : options.TimeoutSeconds));
         var acquired = false;

@@ -24,6 +24,18 @@ public sealed class CollectionOptions
     [Range(1, 100)] public int MaxSearchesPerRun { get; init; } = 100;
     [Range(1, 10)] public int ResultsPerSearch { get; init; } = 10;
     [Range(1, 1440)] public int CheckMinutes { get; init; } = 60;
+    // The questions that the planner adds. The run limit still applies.
+    [Range(0, 10)] public int PlannedSearchesPerCountry { get; init; } = 4;
+    [Range(1, 200)] public int MaxItemsReadPerCountry { get; init; } = 100;
+    // Searches and AI calls of one run.
+    [Range(1, 5000)] public int MaxToolCallsPerRun { get; init; } = 600;
+}
+// The cost limit of one job or one collection run, and the listed prices of the model.
+public sealed class AiOptions
+{
+    [Range(0, 100)] public decimal MaxUsdPerRun { get; init; } = 0.50m;
+    [Range(0, 1000)] public decimal InputUsdPerMillion { get; init; } = 0.10m;
+    [Range(0, 1000)] public decimal OutputUsdPerMillion { get; init; } = 0.50m;
 }
 public sealed class ToolOptions
 {

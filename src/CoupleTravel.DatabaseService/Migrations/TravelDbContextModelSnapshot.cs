@@ -39,11 +39,49 @@ namespace CoupleTravel.DatabaseService.Migrations
                     b.ToTable("CandidateDestinations");
                 });
 
+            modelBuilder.Entity("CoupleTravel.DatabaseService.Persistence.CollectionQuestionRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AskedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<bool>("IsPlanned")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("ItemsAdded")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Country", "AskedAt");
+
+                    b.ToTable("CollectionQuestions");
+                });
+
             modelBuilder.Entity("CoupleTravel.DatabaseService.Persistence.CollectionRunRow", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<decimal>("AiCostUsd")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)");
 
                     b.Property<string>("CountriesJson")
                         .IsRequired()
@@ -73,6 +111,9 @@ namespace CoupleTravel.DatabaseService.Migrations
 
                     b.Property<Guid?>("LeaseToken")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("NotesAdded")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Searches")
                         .HasColumnType("integer");
@@ -125,6 +166,10 @@ namespace CoupleTravel.DatabaseService.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("ReadState")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("Snippet")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -176,6 +221,61 @@ namespace CoupleTravel.DatabaseService.Migrations
                     b.HasKey("JobId", "SourceId");
 
                     b.ToTable("SourceEvidence");
+                });
+
+            modelBuilder.Entity("CoupleTravel.DatabaseService.Persistence.PlaceNoteRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("DailyCostUsd")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<bool>("IsMock")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("MonthsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("PlaceKey")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<double?>("Romance")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Country", "PlaceKey");
+
+                    b.HasIndex("ItemId", "PlaceKey")
+                        .IsUnique();
+
+                    b.ToTable("PlaceNotes");
                 });
 
             modelBuilder.Entity("CoupleTravel.DatabaseService.Persistence.RankingRow", b =>
@@ -308,6 +408,15 @@ namespace CoupleTravel.DatabaseService.Migrations
                     b.HasOne("CoupleTravel.DatabaseService.Persistence.ResearchJob", null)
                         .WithMany()
                         .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CoupleTravel.DatabaseService.Persistence.PlaceNoteRow", b =>
+                {
+                    b.HasOne("CoupleTravel.DatabaseService.Persistence.ContentItemRow", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

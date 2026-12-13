@@ -127,7 +127,7 @@ The default is a mock search. For a live search, add this block to the same file
 
 ### 2.2 Content collection
 
-A collection run searches fixed travel questions and stores title, link, short text, and dates.
+A collection run searches fixed travel questions and stores title, link, short text, and dates. The AI then reads places from these items and plans more searches. A live model costs money. A run stops its AI calls at `$0.50`.
 
 | Item | Detail |
 | --- | --- |

@@ -20,7 +20,7 @@ public sealed class CollectionTests : IAsyncLifetime
         if (Environment.GetEnvironmentVariable("COUPLETRAVEL_TEST_POSTGRES") is null) return;
         await using var db = Context();
         await db.Database.MigrateAsync();
-        await db.Database.ExecuteSqlRawAsync("""TRUNCATE TABLE "ContentItems", "CollectionRuns", "SearchUsage" """);
+        await db.Database.ExecuteSqlRawAsync("""TRUNCATE TABLE "ContentItems", "CollectionRuns", "SearchUsage", "CollectionQuestions", "ResearchJobs" CASCADE""");
     }
     public Task DisposeAsync() => Task.CompletedTask;
 
@@ -127,6 +127,57 @@ public sealed class CollectionTests : IAsyncLifetime
         Assert.Equal(new SearchReservation(true, 5, 5), await Reserve());
         clock.Advance(TimeSpan.FromDays(32));
         Assert.Equal(new SearchReservation(true, 1, 5), await Reserve());
+    }
+
+    private static PlaceNote Note(Guid item, string place, bool mock = false) =>
+        new(item, place, place.ToLowerInvariant(), ["beach"], 0.8, 40m, [11, 12], mock);
+    private async Task<IReadOnlyList<StoredItem>> Unread()
+    {
+        await using var db = Context();
+        return await Repository(db).UnreadAsync("TH", 100, default);
+    }
+    private async Task<SavedNotes> SaveNotes(CollectionLease lease, Guid[] read, Guid[] blocked, params PlaceNote[] notes)
+    {
+        await using var db = Context();
+        return await Repository(db).SaveNotesAsync(lease.RunId, new(lease.Token, "TH", read, blocked, notes), default);
+    }
+    private async Task<CountryKnowledge> Knowledge()
+    {
+        await using var db = Context();
+        return await Repository(db).KnowledgeAsync("TH", default);
+    }
+
+    [PostgresFact]
+    public async Task EachNotePointsToAStoredItemAndGoesWithIt()
+    {
+        var lease = (await Start())!;
+        await Save(lease, Item("a"), Item("b"), Item("c"));
+        var items = (await Unread()).ToDictionary(i => i.Title, i => i.ItemId);
+        // A note for an item that is not stored, or that is not listed as read, is refused.
+        var unknown = Guid.NewGuid();
+        Assert.Equal("invalid_collection", (await Assert.ThrowsAsync<ApiException>(() =>
+            SaveNotes(lease, [unknown], [], Note(unknown, "Krabi")))).Code);
+        await Assert.ThrowsAsync<ApiException>(() => SaveNotes(lease, [items["a"]], [], Note(items["b"], "Krabi")));
+        Assert.Equal(3, (await Unread()).Count);
+
+        await using (var db = Context())
+            await new JobRepository(db, clock).CreateAsync(new(new()
+            { Country = "TH", Destination = " krabi ", Budget = 1000, DurationDays = 5, Preferences = ["beach"] }, "test", Guid.NewGuid()), default);
+        Assert.Equal(new SavedNotes(2), await SaveNotes(lease, [items["a"], items["b"]], [items["c"]],
+            Note(items["a"], "Krabi"), Note(items["b"], "Krabi")));
+        Assert.Empty(await Unread());
+        var knowledge = await Knowledge();
+        var place = Assert.Single(knowledge.Places);
+        Assert.Equal(("Krabi", 2, 1), (place.Name, place.Mentions.Count, place.UserSearches));
+        Assert.Equal(["question"], knowledge.PastQuestions);
+        Assert.Equal(2, (await Finish(lease, true)).NotesAdded);
+
+        clock.Advance(TimeSpan.FromDays(200));
+        var next = (await Start())!;
+        await Save(next, Item("d", mock: false));
+        Assert.Equal(3, (await Finish(next, true)).ItemsDeleted);
+        await using var after = Context();
+        Assert.Empty(await after.PlaceNotes.ToListAsync());
     }
 
     private sealed class FakeClock : TimeProvider

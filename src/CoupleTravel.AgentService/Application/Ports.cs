@@ -3,7 +3,13 @@ namespace CoupleTravel.AgentService.Application;
 
 public interface ITravelAgentOrchestrator { Task ExecuteAsync(JobLease lease, CancellationToken ct); }
 // Throws RequestRejectedException or GatekeeperUnavailableException. Both stop the job.
-public interface IGatekeeperAgent { Task CheckAsync(Guid jobId, ResearchRequest request, CancellationToken ct); }
+public interface IGatekeeperAgent
+{
+    Task CheckAsync(Guid jobId, ResearchRequest request, CancellationToken ct);
+    // These return the texts that pass. They throw when the AI gives no usable answer.
+    Task<IReadOnlyList<StoredItem>> CheckPagesAsync(Guid runId, IReadOnlyList<StoredItem> pages, CancellationToken ct);
+    Task<IReadOnlyList<string>> CheckQuestionsAsync(Guid runId, IReadOnlyList<string> questions, CancellationToken ct);
+}
 public sealed class RequestRejectedException(string reason) : Exception("request_rejected") { public string Reason { get; } = reason; }
 public sealed class GatekeeperUnavailableException() : Exception("gatekeeper_unavailable");
 // Name is shown to the user. SearchName goes into search queries and never holds user free text.
@@ -36,6 +42,9 @@ public interface ICollectionStore
     Task<CollectionLease?> StartAsync(StartCollectionRun request, CancellationToken ct);
     Task<SavedItems> SaveAsync(Guid runId, SaveCollectedItems request, CancellationToken ct);
     Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun request, CancellationToken ct);
+    Task<IReadOnlyList<StoredItem>> UnreadAsync(string country, int limit, CancellationToken ct);
+    Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes request, CancellationToken ct);
+    Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct);
 }
 // The monthly count of web searches. The Database Service stores it.
 public interface ISearchBudget

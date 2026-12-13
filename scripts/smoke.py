@@ -113,7 +113,11 @@ def main():
         # A collection run stores items. The Gateway has no route to it.
         assert request("/internal/v1/collection/runs", "POST", {})[0] == 404
         code, run = request("/internal/v1/collection/runs", "POST", {"countries": ["TH"]}, port=PORTS["AgentService"])
-        assert code == 200 and run["status"] == "Succeeded" and run["searches"] == 5 and run["itemsAdded"] > 0, (code, run)
+        # Five fixed questions, and the planned question of the mock model when it is new.
+        assert code == 200 and run["status"] == "Succeeded" and run["searches"] >= 5 and run["aiCostUsd"] == 0, (code, run)
+        # A database that was used before has no new items, so it has no new notes.
+        assert run["itemsAdded"] == 0 or run["notesAdded"] > 0, run
+        print(f"Collection run: {run['searches']} searches, {run['itemsAdded']} new items, {run['notesAdded']} notes.")
         # Persisted data remains readable after Database Service restarts.
         stop("DatabaseService")
         start("DatabaseService", database)

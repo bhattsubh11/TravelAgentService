@@ -21,6 +21,8 @@ public static class TravelTopics
         ("budget", ["budget", "cheap", "affordable"])
     ];
 
+    public static readonly string[] Names = Topics.Select(t => t.Topic).ToArray();
+
     /// <summary>True when the whole text is one topic word, so it is not free text.</summary>
     public static bool IsName(string text) => Topics.Any(t => Is(text, t));
 

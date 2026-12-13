@@ -1,7 +1,7 @@
 # Project Architecture Specification
 
 Purpose: this document defines the mandatory architecture rules for CoupleTravel AI across both repositories. Do not deviate from these rules without an approved update to this file and `docs/PROJECT_MEMORY.md`.
-Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, and R4)**
+Status: **APPROVED (Cycle 0 baseline, updated by research cycles R0, R2, R4, and R5)**
 Style: ASD-STE100 (Simplified Technical English).
 
 ## Document Map
@@ -143,7 +143,7 @@ Each .NET executable is independently buildable and deployable. Services share o
 The Agent Service holds these parts.
 
 1. **Tool allow-list:** Agents MUST invoke tools only through `AgentToolHarness`. The harness enforces input validation, per-job invocation budgets (`MaxInvocationsPerJob`), per-job concurrency (`MaxParallelAgentsPerJob`), tool timeouts, and structured telemetry. No shell, filesystem, or arbitrary URL crawling tools are permitted.
-   - The approved tools are `web.search`, `llm.guard`, `llm.plan`, and `llm.extract`. Today `web.search` and `llm.guard` exist.
+   - The approved tools are `web.search`, `llm.guard`, `llm.plan`, and `llm.extract`. All four exist from R5.
    - The approved agents are `GatekeeperAgent`, `SearchPlannerAgent`, and `NoteExtractorAgent`.
 2. **Deterministic arithmetic:** LLMs or agents may extract facts and score normalized components in `[0, 1]`, but final scores (`0..100`) MUST be calculated deterministically in C# by `DestinationRankingService`:
    - `SourceWeights` (5 values summing to `1.0`): Preference `0.40`, Quality `0.20`, Credibility `0.20`, Freshness `0.10`, Budget `0.10`.
@@ -183,7 +183,20 @@ The Agent Service holds these parts.
 | Layer 1 or layer 2 rejects the text. | `request_rejected` |
 | The AI does not give a usable answer. | `downstream_unavailable` |
 
-Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner questions and page text start in R5, with their inputs.
+Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner questions and page text apply from R5.
+
+### Notes and planner (from R5)
+
+| Rule | Value |
+| --- | --- |
+| Note | One stored item, one place, travel topic tags, romance (0 to 1), daily cost in USD for one traveller, months. No free text from the AI. |
+| Link to the source | Each note points to a stored item of the same country. Deleting the item deletes its notes. |
+| Place check | The place MUST stand, as whole words, in the title or short text of its own item. |
+| Read once | The note reader reads an item one time. A blocked item is not sent again. |
+| Planner input | Country, checked place names, and past questions. Never user free text. |
+| Planner output | A question MUST name the country or a listed place. A past question is not asked again. |
+| No answer from AI | The step is skipped. The run fails with `ai_failed`, so nothing is deleted. |
+| Mock model | It MUST NOT mark a real item as read. Its questions MUST NOT use live searches. |
 
 ### Collection (from R4)
 
@@ -211,7 +224,7 @@ Rules 1 to 3, 6, and 7 to 9 apply from R2. Rule 5 and the checks of planner ques
 | Weekly run | 100 searches in total |
 | New country | 10 searches, at most 5 new countries each day |
 | Tavily month | Stop at 1,000. The Database Service stores the count. |
-| AI | Stop a run at $0.50 |
+| AI | Stop a run at $0.50. The Agent Service counts tokens at the listed prices (`Ai` settings). |
 
 Each web search reserves one unit of the monthly count first. This includes searches of research jobs. A mock search gives the unit back.
 

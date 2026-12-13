@@ -42,9 +42,20 @@ builder.Services.AddHttpClient<IExternalGatewayClient, ExternalGatewayClient>(c 
 }).AddHttpMessageHandler<JobCorrelationHandler>().AddHttpMessageHandler<CorrelationHandler>();
 builder.Services.AddScoped<IWebResearchService, WebResearchService>();
 builder.Services.AddScoped<IAgentTool, WebSearchTool>();
-builder.Services.AddScoped<IAgentTool, GuardTool>();
+builder.Services.AddOptions<AiOptions>().BindConfiguration("Ai").ValidateDataAnnotations().ValidateOnStart();
+builder.Services.AddScoped<AiBudget>();
+foreach (var (name, description) in new[]
+{
+    ("llm.guard", "Judge text with the language model."),
+    ("llm.plan", "Write search questions with the language model."),
+    ("llm.extract", "Read facts about places with the language model.")
+})
+    builder.Services.AddScoped<IAgentTool>(sp => new LlmTool(name, description,
+        sp.GetRequiredService<IExternalGatewayClient>(), sp.GetRequiredService<AiBudget>()));
 builder.Services.AddScoped<AgentToolHarness>();
 builder.Services.AddScoped<IGatekeeperAgent, GatekeeperAgent>();
+builder.Services.AddScoped<NoteExtractorAgent>();
+builder.Services.AddScoped<SearchPlannerAgent>();
 builder.Services.AddScoped<IResearchAgent, MockResearchAgent>();
 builder.Services.AddScoped<IRankingAgent, MockRankingAgent>();
 builder.Services.AddScoped<IDestinationRankingService, DestinationRankingService>();

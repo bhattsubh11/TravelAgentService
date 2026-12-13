@@ -104,6 +104,8 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
             row.IsMock &= item.IsMock;
             repeated++;
         }
+        db.Add(new CollectionQuestionRow
+        { Country = command.Country, Question = command.Query, IsPlanned = command.Planned, ItemsAdded = added, AskedAt = now });
         run.Searches++; run.ItemsAdded += added; run.ItemsRepeated += repeated;
         run.HasLiveItems |= command.Items.Any(i => !i.IsMock);
         run.LeaseExpiresAt = Lease;
@@ -114,19 +116,22 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
     // Old items are deleted here only, in the same transaction that marks the run as successful.
     public async Task<CollectionRunView> FinishAsync(Guid runId, FinishCollectionRun command, CancellationToken ct)
     {
-        if (command.ErrorCode is { Length: > 64 }) throw new ApiException(400, "invalid_collection");
+        if (command.ErrorCode is { Length: > 64 } || command.AiCostUsd is < 0 or > 1000) throw new ApiException(400, "invalid_collection");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var run = await Owned(runId, command.Token, ct);
         var now = Now;
         run.Status = (command.Succeeded ? CollectionStatus.Succeeded : CollectionStatus.Failed).ToString();
         run.ErrorCode = command.Succeeded ? null : command.ErrorCode;
         run.FinishedAt = now; run.LeaseToken = null; run.LeaseExpiresAt = null;
+        run.AiCostUsd = command.AiCostUsd;
         if (command.Succeeded)
         {
             // A run that saw mock data only must not delete stored real data.
             var cutoff = now.AddDays(-options.Value.RetentionDays);
             var live = run.HasLiveItems;
             run.ItemsDeleted = await db.ContentItems.Where(x => x.LastSeenAt < cutoff && (live || x.IsMock)).ExecuteDeleteAsync(ct);
+            // The notes go with their items. Old questions can be asked again.
+            await db.CollectionQuestions.Where(x => x.AskedAt < cutoff).ExecuteDeleteAsync(ct);
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return View(run);
@@ -134,6 +139,82 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
 
     public async Task<CollectionRunView?> GetAsync(Guid runId, CancellationToken ct) =>
         await db.CollectionRuns.AsNoTracking().SingleOrDefaultAsync(x => x.Id == runId, ct) is { } run ? View(run) : null;
+
+    // Real items first, then the oldest.
+    public async Task<IReadOnlyList<StoredItem>> UnreadAsync(string country, int limit, CancellationToken ct)
+    {
+        if (!IsCountry(country) || limit is < 1 or > 200) throw new ApiException(400, "invalid_collection");
+        return await db.ContentItems.AsNoTracking().Where(x => x.Country == country && x.ReadState == null)
+            .OrderBy(x => x.IsMock).ThenBy(x => x.FirstSeenAt).ThenBy(x => x.UrlKey).Take(limit)
+            .Select(x => new StoredItem(x.Id, x.Url, x.Title, x.Snippet, x.PublishedAt, x.IsMock)).ToListAsync(ct);
+    }
+
+    public async Task<SavedNotes> SaveNotesAsync(Guid runId, SaveNotes command, CancellationToken ct)
+    {
+        var read = command.ReadItemIds.ToHashSet();
+        var ids = read.Concat(command.BlockedItemIds).ToList();
+        if (!IsCountry(command.Country) || ids.Count > 200 || ids.Distinct().Count() != ids.Count ||
+            command.Notes.Count > 1000 || !command.Notes.All(n => IsValid(n) && read.Contains(n.ItemId)))
+            throw new ApiException(400, "invalid_collection");
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var run = await Owned(runId, command.Token, ct);
+        var items = await db.ContentItems.Where(x => ids.Contains(x.Id) && x.Country == command.Country && x.ReadState == null)
+            .ToListAsync(ct);
+        // Every note must point to a stored item of this country.
+        if (items.Count != ids.Count) throw new ApiException(400, "invalid_collection");
+        foreach (var item in items) item.ReadState = read.Contains(item.Id) ? "Read" : "Blocked";
+        var notes = command.Notes.DistinctBy(n => (n.ItemId, n.PlaceKey)).ToList();
+        var now = Now;
+        db.AddRange(notes.Select(n => new PlaceNoteRow
+        {
+            Id = Guid.NewGuid(),
+            ItemId = n.ItemId,
+            Country = command.Country,
+            Place = n.Place,
+            PlaceKey = n.PlaceKey,
+            TagsJson = JsonSerializer.Serialize(n.Tags),
+            Romance = n.Romance,
+            DailyCostUsd = n.DailyCostUsd,
+            MonthsJson = JsonSerializer.Serialize(n.Months),
+            CreatedAt = now,
+            IsMock = n.IsMock
+        }));
+        run.NotesAdded += notes.Count;
+        run.LeaseExpiresAt = Lease;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return new(notes.Count);
+    }
+
+    // Known places and past questions for the planner. User text is only compared here; it never leaves.
+    public async Task<CountryKnowledge> KnowledgeAsync(string country, CancellationToken ct)
+    {
+        if (!IsCountry(country)) throw new ApiException(400, "invalid_collection");
+        var notes = await (from note in db.PlaceNotes.AsNoTracking()
+                           join item in db.ContentItems.AsNoTracking() on note.ItemId equals item.Id
+                           where note.Country == country
+                           select new { note.ItemId, note.Place, note.PlaceKey, note.IsMock, item.PublishedAt, item.FirstSeenAt })
+            .ToListAsync(ct);
+        // When real notes exist, mock notes do not count.
+        if (notes.Any(n => !n.IsMock)) notes = notes.Where(n => !n.IsMock).ToList();
+        var since = Now.AddDays(-options.Value.RetentionDays);
+        var searched = await db.Database.SqlQuery<string>($"""
+            SELECT lower(btrim("RequestJson"->>'destination')) AS "Value" FROM "ResearchJobs"
+            WHERE "RequestJson"->>'country' = {country} AND "RequestJson"->>'destination' IS NOT NULL
+              AND "CreatedAt" > {since} AND "ErrorCode" IS DISTINCT FROM 'request_rejected'
+            """).ToListAsync(ct);
+        var places = notes.GroupBy(n => n.PlaceKey, StringComparer.Ordinal).Select(group =>
+        {
+            // The most frequent spelling.
+            var name = group.GroupBy(n => n.Place, StringComparer.Ordinal).OrderByDescending(g => g.Count())
+                .ThenBy(g => g.Key, StringComparer.Ordinal).First().Key;
+            return new KnownPlace(name, group.DistinctBy(n => n.ItemId).Select(n => n.PublishedAt ?? n.FirstSeenAt).Order().ToList(),
+                searched.Count(s => string.Equals(s, name, StringComparison.OrdinalIgnoreCase)));
+        }).OrderBy(p => p.Name, StringComparer.Ordinal).ToList();
+        var questions = await db.CollectionQuestions.AsNoTracking().Where(x => x.Country == country)
+            .GroupBy(x => x.Question).Select(g => new { Question = g.Key, At = g.Max(x => x.AskedAt) })
+            .OrderByDescending(x => x.At).Take(200).Select(x => x.Question).ToListAsync(ct);
+        return new(places, questions);
+    }
 
     // One statement, so parallel callers cannot pass the limit.
     public async Task<SearchReservation> ReserveSearchAsync(CancellationToken ct)
@@ -173,7 +254,13 @@ public sealed class CollectionRepository(TravelDbContext db, TimeProvider clock,
         i.UrlKey is { Length: > 0 and <= 2000 } && i.TitleKey is null or { Length: <= 600 } &&
         i.Title is { Length: > 0 and <= 300 } && i.Snippet is { Length: <= 1000 };
 
+    private static bool IsValid(PlaceNote n) =>
+        n.Place is { Length: > 0 and <= 60 } && n.PlaceKey is { Length: > 0 and <= 60 } &&
+        n.Tags.Count <= 20 && n.Tags.All(t => t is { Length: > 0 and <= 30 }) &&
+        n.Romance is null or (>= 0 and <= 1) && n.DailyCostUsd is null or (> 0 and <= 10000) &&
+        n.Months.Count <= 12 && n.Months.All(m => m is >= 1 and <= 12);
+
     private static CollectionRunView View(CollectionRunRow r) => new(r.Id, Enum.Parse<CollectionTrigger>(r.Trigger),
         Enum.Parse<CollectionStatus>(r.Status), r.StartedAt, r.FinishedAt, r.Searches, r.ItemsAdded, r.ItemsRepeated,
-        r.ItemsDeleted, r.ErrorCode);
+        r.ItemsDeleted, r.ErrorCode, r.NotesAdded, r.AiCostUsd);
 }

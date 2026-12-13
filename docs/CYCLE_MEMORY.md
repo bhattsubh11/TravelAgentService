@@ -494,6 +494,64 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `ad
 
 ---
 
+## 1M. Research Cycle R5 (Done): Note Reader and Search Planner
+
+Status: **Implemented and validated** (2026-12-13). Not committed.
+
+### 1M.1 Decision by the user (2026-12-13)
+
+| Topic | Decision |
+| --- | --- |
+| Romance score | Keep it for now. The note reader rates romance. |
+
+### 1M.2 Changes made
+
+| Area | What changed |
+| --- | --- |
+| Contracts (internal) | Note, unread item, and known place records. `LlmRequest.MaxOutputTokens`. `LlmResponse` token counts. Public DTOs and `docs/openapi.json` did not change. |
+| Database Service | Migration `PlaceNotes`: tables `PlaceNotes` and `CollectionQuestions`, item `ReadState`, run `NotesAdded` and `AiCostUsd`. Routes for unread items, notes, and knowledge. |
+| Agents | `NoteExtractorAgent`, `SearchPlannerAgent`. The gatekeeper also checks page text and planner questions. |
+| Harness | `LlmTool` (`llm.guard`, `llm.plan`, `llm.extract`) replaces `GuardTool`. `AiBudget` holds the cost limit. |
+| Ranking | `TrendValue`. |
+| Collector | Read, plan, search, and read again. |
+| External Gateway | Output token limit, token counts, and mock answers for the new schemas. |
+| Settings | Agent Service: `Ai`, `Collection:PlannedSearchesPerCountry`, `MaxItemsReadPerCountry`, `MaxToolCallsPerRun`. |
+| Smoke | Both scripts report notes. `compose-smoke.ps1` skips the run when OpenAI or search is live. |
+
+### 1M.3 Rules that the plan did not state
+
+| Rule | Reason |
+| --- | --- |
+| A note has no free text. | Page text cannot pass instructions to a later step or to the screen. |
+| The daily cost is in USD for one traveller. | One unit is simpler for the R6 formula. |
+| An item is read one time. | A second read costs money and gives the same facts. |
+| A failed AI step makes the run fail. | A failed run deletes nothing. |
+| A mock model does not mark real items as read. | A live model must read them later. |
+
+### 1M.4 Validation completed
+
+| Check | Result |
+| --- | --- |
+| Build | `0` warnings, `0` errors. |
+| `dotnet test` with a disposable database | `110` passed, `2` skipped (live provider tests). |
+| `smoke.py` on a disposable database | Passed. One country: `6` searches, `18` items, `18` notes. |
+| `compose-smoke.ps1` | Passed (mock). `66` searches, `33` new items, `198` notes, AI cost `0`. |
+| Paid calls | Not run. |
+| UI | Not changed. UI checks not run. |
+
+### 1M.5 Known limits
+
+| Limit | Detail |
+| --- | --- |
+| No live AI run | Tests use stub answers. The quality of the notes, questions, and page checks is not known. |
+| Place check | It proves that the words are in the text. It does not prove that the words are a place. |
+| Spellings | Two spellings of one place become two places. |
+| Mock notes | The local database holds `198` mock notes. When real notes exist for a country, mock notes do not count. |
+| Cost count | A failed call counts as its worst case. The count is per run. The OpenAI monthly budget is the outer limit. |
+| Run time | A live run makes many AI calls in turn. A manual run can take several minutes. |
+
+---
+
 ## 2. Cycles 1 to 6: UI Integration Plan
 
 > This is the original plan. All six cycles are implemented. Sections 1A to 1G record what was done. Where they differ, the records are correct.

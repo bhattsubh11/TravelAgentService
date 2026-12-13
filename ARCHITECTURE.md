@@ -236,7 +236,7 @@ flowchart LR
 
 ### 8.2 Folders in `src/CoupleTravel.AgentService`
 
-R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `Clients/` holds the internal HTTP clients. `Application/` holds ports and options. R4 built `Collection/`, `CollectionWorker`, and the manual run route. The planner and the note reader start in R5.
+R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `Clients/` holds the internal HTTP clients. `Application/` holds ports and options. R4 built `Collection/`, `CollectionWorker`, and the manual run route. R5 built the planner and the note reader.
 
 | Folder | Contents |
 | --- | --- |
@@ -249,24 +249,24 @@ R1 built `Workers/`, `Orchestration/`, `Agents/`, `Ranking/`, and `Harness/`. `C
 
 ### 8.3 Collection run
 
-R4 built this flow:
-
-1. Start a run in the Database Service. It refuses a second active run, and a weekly run that is not due.
-2. Make five fixed questions for each country. Stop at `100` searches.
-3. Reserve one unit of the monthly count. Search.
-4. Remove repeats and feed pages. Save the items.
-5. Finish the run. After success, the Database Service deletes old items in the same transaction.
-
-The table below is the target flow. R5 adds the AI steps.
+A run does these steps:
 
 | Step | Who |
 | --- | --- |
-| Load known places and past questions. | Code |
-| Ask fixed trend questions for travellers from India. | Code |
-| List the places, each with its link. | AI (note reader) |
-| Choose places by trend value (recent mentions against earlier ones, user searches). | Code |
-| Write questions for unknown items. | AI (planner) |
-| Check, remove repeats, search, save, and record new items. | Code |
+| 1. Start a run in the Database Service. It refuses a second active run, and a weekly run that is not due. | Code |
+| 2. Ask five fixed questions for each country. Reserve one unit of the monthly count for each search. | Code |
+| 3. Remove repeats and feed pages. Save the items and the question. | Code |
+| 4. Check the page text of the unread items, in batches of at most 8. | AI (`llm.guard`) |
+| 5. Read the places. Drop a place that its item does not name. Save the notes. | AI (`llm.extract`), code |
+| 6. Load known places and past questions. Choose at most 5 places by trend value. | Code |
+| 7. Write at most 4 questions for each country. | AI (`llm.plan`) |
+| 8. Check all questions once. Search them. The run limit is `100` searches. | Code, AI (`llm.guard`) |
+| 9. Do steps 4 and 5 for the new items. | AI, code |
+| 10. Finish the run with its AI cost. After success, the Database Service deletes old items and their notes. | Code |
+
+Trend value = mentions of the last 30 days + growth against earlier mentions + user searches (at most 5).
+
+An AI call is not made when its worst-case cost passes `$0.50` for the run. Three failed AI steps in a row end the AI steps.
 
 A hand-updated file holds arrivals from India by country and month, with the source link. It only moves searches toward rising countries.
 

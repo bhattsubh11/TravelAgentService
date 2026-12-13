@@ -58,6 +58,33 @@ public sealed class ContentItemRow
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public bool IsMock { get; set; }
+    // Null: not read. "Read": the note reader read it. "Blocked": the gatekeeper stopped it.
+    public string? ReadState { get; set; }
+}
+// Every note points to one stored item. Deleting the item deletes its notes.
+public sealed class PlaceNoteRow
+{
+    public Guid Id { get; set; }
+    public Guid ItemId { get; set; }
+    public string Country { get; set; } = "";
+    public string Place { get; set; } = "";
+    public string PlaceKey { get; set; } = "";
+    public string TagsJson { get; set; } = "";
+    public double? Romance { get; set; }
+    public decimal? DailyCostUsd { get; set; }
+    public string MonthsJson { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public bool IsMock { get; set; }
+}
+// One row for each finished search, also when it found nothing.
+public sealed class CollectionQuestionRow
+{
+    public long Id { get; set; }
+    public string Country { get; set; } = "";
+    public string Question { get; set; } = "";
+    public bool IsPlanned { get; set; }
+    public int ItemsAdded { get; set; }
+    public DateTimeOffset AskedAt { get; set; }
 }
 public sealed class CollectionRunRow
 {
@@ -74,6 +101,8 @@ public sealed class CollectionRunRow
     public int ItemsRepeated { get; set; }
     public int ItemsDeleted { get; set; }
     public bool HasLiveItems { get; set; }
+    public int NotesAdded { get; set; }
+    public decimal AiCostUsd { get; set; }
     public string? ErrorCode { get; set; }
 }
 public sealed class SearchUsageRow
@@ -91,6 +120,8 @@ public sealed class TravelDbContext(DbContextOptions<TravelDbContext> options) :
     public DbSet<ContentItemRow> ContentItems => Set<ContentItemRow>();
     public DbSet<CollectionRunRow> CollectionRuns => Set<CollectionRunRow>();
     public DbSet<SearchUsageRow> SearchUsage => Set<SearchUsageRow>();
+    public DbSet<PlaceNoteRow> PlaceNotes => Set<PlaceNoteRow>();
+    public DbSet<CollectionQuestionRow> CollectionQuestions => Set<CollectionQuestionRow>();
     protected override void OnModelCreating(ModelBuilder m)
     {
         m.Entity<ResearchJob>(e =>
@@ -135,6 +166,27 @@ public sealed class TravelDbContext(DbContextOptions<TravelDbContext> options) :
             e.Property(x => x.Title).HasMaxLength(300);
             e.Property(x => x.Snippet).HasMaxLength(1000);
             e.Property(x => x.Query).HasMaxLength(500);
+            e.Property(x => x.ReadState).HasMaxLength(10);
+        });
+        m.Entity<PlaceNoteRow>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ItemId, x.PlaceKey }).IsUnique();
+            e.HasIndex(x => new { x.Country, x.PlaceKey });
+            e.HasOne<ContentItemRow>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.Place).HasMaxLength(60);
+            e.Property(x => x.PlaceKey).HasMaxLength(60);
+            e.Property(x => x.TagsJson).HasColumnType("jsonb");
+            e.Property(x => x.MonthsJson).HasColumnType("jsonb");
+            e.Property(x => x.DailyCostUsd).HasPrecision(10, 2);
+        });
+        m.Entity<CollectionQuestionRow>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.Country, x.AskedAt });
+            e.Property(x => x.Country).HasMaxLength(2);
+            e.Property(x => x.Question).HasMaxLength(500);
         });
         m.Entity<CollectionRunRow>(e =>
         {
@@ -144,6 +196,7 @@ public sealed class TravelDbContext(DbContextOptions<TravelDbContext> options) :
             e.Property(x => x.Status).HasMaxLength(20);
             e.Property(x => x.CountriesJson).HasColumnType("jsonb");
             e.Property(x => x.ErrorCode).HasMaxLength(64);
+            e.Property(x => x.AiCostUsd).HasPrecision(8, 4);
         });
         m.Entity<SearchUsageRow>(e =>
         {

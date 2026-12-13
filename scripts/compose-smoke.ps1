@@ -20,11 +20,13 @@ do {
     $status = Invoke-RestMethod "$base$($rejected.statusUrl)"
 } while ($status.status -notin @('Completed','Failed','Cancelled') -and (Get-Date) -lt $deadline)
 if ($status.status -ne 'Failed' -or $status.errorCode -ne 'request_rejected') { throw "Gatekeeper did not reject: $($status.status) $($status.errorCode)" }
-# A collection run stores items. Live search results would use the Tavily plan, so skip the run then.
-if (@($result.destinations.evidence | Where-Object { -not $_.isMock }).Count -eq 0) {
+# A collection run stores items. A live search uses the Tavily plan and a live model costs money, so skip the run then.
+$providers = Get-Content (Join-Path $PSScriptRoot '..\config\appsettings.ExternalGateway.local.json') -Raw | ConvertFrom-Json
+if ($providers.OpenAI.Mode -ne 'OpenAI' -and @($result.destinations.evidence | Where-Object { -not $_.isMock }).Count -eq 0) {
     $run = docker compose exec -T agent-service curl --fail --silent -H 'Content-Type: application/json' -d '{}' http://localhost:8080/internal/v1/collection/runs | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or $run.status -ne 'Succeeded' -or $run.searches -ne 55) { throw "Collection run failed: $($run.status) $($run.errorCode)" }
-} else { Write-Warning 'Web search is live. The collection run was not started.' }
+    if ($LASTEXITCODE -ne 0 -or $run.status -ne 'Succeeded' -or $run.searches -lt 55) { throw "Collection run failed: $($run.status) $($run.errorCode)" }
+    Write-Output "Collection run: $($run.searches) searches, $($run.itemsAdded) new items, $($run.notesAdded) notes."
+} else { Write-Warning 'A provider is live. The collection run was not started.' }
 docker compose exec -T gateway curl --fail --silent http://agent-service:8080/health
 if ($LASTEXITCODE -ne 0) { throw 'Agent DNS/health failed' }
 # Execute DNS and health requests inside the existing container; no internal host ports are needed.

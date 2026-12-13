@@ -16,6 +16,12 @@ public sealed class CollectionController(CollectionRepository collection) : Cont
     public Task<SavedItems> Save(Guid runId, SaveCollectedItems command, CancellationToken ct) => collection.SaveAsync(runId, command, ct);
     [HttpPost("runs/{runId:guid}/finish")]
     public Task<CollectionRunView> Finish(Guid runId, FinishCollectionRun command, CancellationToken ct) => collection.FinishAsync(runId, command, ct);
+    [HttpGet("items/unread")]
+    public Task<IReadOnlyList<StoredItem>> Unread(string country, int limit, CancellationToken ct) => collection.UnreadAsync(country, limit, ct);
+    [HttpPost("runs/{runId:guid}/notes")]
+    public Task<SavedNotes> Notes(Guid runId, SaveNotes command, CancellationToken ct) => collection.SaveNotesAsync(runId, command, ct);
+    [HttpGet("knowledge/{country}")]
+    public Task<CountryKnowledge> Knowledge(string country, CancellationToken ct) => collection.KnowledgeAsync(country, ct);
     [HttpPost("searches/reserve")]
     public Task<SearchReservation> Reserve(CancellationToken ct) => collection.ReserveSearchAsync(ct);
     [HttpPost("searches/release")]
