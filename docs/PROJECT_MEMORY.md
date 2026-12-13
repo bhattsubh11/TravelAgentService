@@ -12,7 +12,7 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), **not committed**, in both repositories. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), committed by the user as `6dc901d` (middle tier) and `e759e38` (UI). |
 | Next cycle | R7 (research on demand and the wait screen). Waiting for user approval. |
 | Code | Five services. A collection run stores search results for 11 countries, reads places from them, and plans more searches. The weekly schedule is off. The default is mock. With `RESEARCH_MODE=Stored`, results come from stored live content. The local database has no live content yet. |
 

@@ -554,7 +554,7 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `21
 
 ## 1N. Research Cycle R6 (Done): Ranking from Stored Data
 
-Status: **Implemented and validated** (2026-12-13). Not committed.
+Status: **Implemented and validated** (2026-12-13). Committed by the user as `6dc901d` (middle tier) and `e759e38` (UI).
 
 ### 1N.1 Decisions by the user (2026-12-13)
 
