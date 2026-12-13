@@ -182,3 +182,8 @@ Keep this section updated whenever you solve a build, test, OpenAPI, or tooling 
 ### 5.22 Gateway Rate Limit in `smoke.py`
 - A long smoke run gets `429` from the Gateway (60 requests each minute).
 - **Fix:** Call the Business Service port directly in the later steps.
+
+### 5.23 Live Research Fails with `ai_failed`
+- The log shows `provider_throttled`. This can also mean that the OpenAI account has no credit (`insufficient_quota`).
+- **Fix:** Send one very small request to OpenAI and read `error.code`. Ask the user first, because it is a paid call.
+- A failed attempt blocks the country for 24 hours. See `docs/LOW_LEVEL_DESIGN.md` Section 12.

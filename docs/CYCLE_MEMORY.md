@@ -610,7 +610,7 @@ Status: **Implemented and validated** (2026-12-13). Committed by the user as `6d
 
 ## 1O. Research Cycle R7 (Done): Research on Demand and Wait Screen
 
-Status: **Implemented and validated** (2026-12-13). Not committed.
+Status: **Implemented and validated** (2026-12-13). Committed by the user as `95490b8` (middle tier) and `9b52bf5` (UI).
 
 ### 1O.1 Changes made
 
@@ -654,6 +654,60 @@ Status: **Implemented and validated** (2026-12-13). Not committed.
 | Waiting jobs | Their number has no limit. Each one renews its lease each 15 seconds. |
 | Service restart | A collection that stops with its service is marked `abandoned` after 300 seconds. Waiting jobs then start it again. |
 | Daily limit | The day is the UTC day. |
+
+---
+
+## 1P. Live Test of Real Research (2026-12-13)
+
+Status: **First run done.** The user approved the paid calls. No code changed.
+
+### 1P.1 Setup
+
+| Item | Value |
+| --- | --- |
+| Providers | OpenAI `gpt-6-luna`, Tavily basic search |
+| Research mode | `Stored` |
+| Limits | OpenAI budget 3 USD (user). App limit 0.50 USD for each run. |
+| Countries | Singapore (chosen test), India (the user also searched it) |
+
+### 1P.2 Runs
+
+| Run | Result |
+| --- | --- |
+| Singapore, first try | Failed (`ai_failed`, job `collection_failed`). OpenAI answered `insufficient_quota`. 5 searches used, 44 items saved. |
+| Singapore, after the credit worked | 4 min 41 s. 9 searches. 48 new items. 201 notes. 0.0152 USD. |
+| India | 3 min 11 s. 9 searches. 87 new items. 217 notes. 0.0182 USD. |
+
+Tavily count for 2026-12: 26 of 1,000.
+The failed run `c65a7b7b` has `ErrorCode = abandoned` to remove the 24-hour block.
+
+### 1P.3 Quality against the targets
+
+| Target | Result |
+| --- | --- |
+| Wait under 5 minutes | Pass. |
+| Daily cost within about 50% | Fail. Singapore: 0 of 201 notes have a cost, although 21 of 92 items mention money. India: only one of the top 10 had a cost. |
+| Romance rating present | Fail. Singapore: 8 of 201 notes. |
+| No duplicate places | Fail. Examples: Sentosa / Sentosa Island, three spellings of Universal Studios, Majuli / Majuli Island. |
+| Sensible order | Likely fail. A farm cafe from one website ranked first for Singapore. |
+| All top 10 real places | Not judged by the user yet. |
+| Source links support the place | Not checked. |
+| Repeat search immediate with the same order | Not checked in the live test. |
+
+Singapore top 10: Bollywood Veggies, Marina Bay, Haji Lane, Gardens by the Bay, Sentosa Island, Little India, Pulau Ubin, Rainforest Wild Asia, Lower Peirce Reservoir Park, Mandai Boardwalk.
+
+### 1P.4 Proposed fixes (not approved)
+
+| # | Fix | Cost to test |
+| --- | --- | --- |
+| 1 | Merge spellings of one place. | Free |
+| 2 | Require at least two websites, or lower one-website places. | Free |
+| 3 | Do not reward a place only because it has data. | Free |
+| 4 | Get one daily cost for each city or region. | AI and some searches |
+| 5 | Replace the romance score. The user must choose the new part. | AI re-read |
+| 6 | Check the AI before a collection spends searches. Report "no credit" clearly. | Free |
+
+Fixes 1 to 3 need no new collection. A second read of items needs `ReadState` set to null and their notes removed.
 
 ---
 

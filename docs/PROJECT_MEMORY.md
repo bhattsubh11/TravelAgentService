@@ -12,15 +12,19 @@ Read this section first.
 
 | Research topic | State |
 | --- | --- |
-| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), committed by the user as `6dc901d` (middle tier) and `e759e38` (UI). R7 (research on demand and wait screen), implemented and validated on 2026-12-13. Not committed. |
-| Next cycle | R8 (UI and data flags). Waiting for user approval. |
-| Code | Five services. With `RESEARCH_MODE=Stored`, a search collects its country first when the stored content is missing or older than 30 days. The website offers 40 countries. The default is mock. The local database has no live content yet. |
+| Done | R0 (documents only), committed as `038b0bc`. R1 (Agent Service), committed as `f77f6c7`. R2 (gatekeeper and structured output) and R3 (Tavily search), committed as `ce543d5`. R4 (storage, weekly collector, country list), committed as `adfa3c1`. R5 (note reader and search planner), committed as `21d964e`. R6 (ranking from stored data, traveller count, fixed preference list), committed by the user as `6dc901d` (middle tier) and `e759e38` (UI). R7 (research on demand and wait screen), committed by the user as `95490b8` (middle tier) and `9b52bf5` (UI). |
+| Now | Live test of real research (Singapore, India). Result: the pipeline works, the ranking is not good enough. See `CYCLE_MEMORY.md` Section 1P. |
+| Next cycle | R8 (UI and data flags). Not started. The user can choose ranking fixes first. |
+| Design | [`LOW_LEVEL_DESIGN.md`](LOW_LEVEL_DESIGN.md): classes, routes, tables, data flows, limits, weaknesses. |
+| Code | Five services. With `RESEARCH_MODE=Stored`, a search collects its country first when the stored content is missing or older than 30 days. The website offers 40 countries. The default is mock. |
+| **Local setup is LIVE** | On 2026-12-13 the local files were set to `OpenAI:Mode=OpenAI` (`gpt-6-luna`), `WebSearch:Mode=Tavily`, `RESEARCH_MODE=Stored`. These files are not in Git. A search for a new country spends credits. Do not run `compose-smoke.ps1` until the mode is mock again. |
 
 | Open point | Decide before |
 | --- | --- |
 | Result of the manual test below. The user did not report it. | Public release |
-| Live check of the AI steps (gatekeeper, note reader, planner). Not run: it is a paid call. | Public release |
-| Live research on demand. Not run: it uses Tavily credits (about 9 for one country) and OpenAI calls. The real wait time of a new country is not known. The limit is 900 seconds. | Public release |
+| Which ranking fixes to do (Section 1P.4). Proposed, not approved. | Next work |
+| How to get costs: A city estimate from search, B a maintained table, C vendor APIs. Proposed: A, then B. Not approved. MCP is not needed. | Next work |
+| Switch the local setup back to mock after the test. | End of the live test |
 | Exchange rates in `Ranking/CurrencyTable.cs` are fixed and rounded. The assistant wrote them from its own knowledge. | Public release |
 | Commercial or personal product (Tavily terms). | Public release |
 | The product is now a general travel site, not couples only (user decision, 2026-12-12). The plan, the contract text, and the UI still say couples. The romance score (25%) stays for now (user decision, 2026-12-13). Its replacement needs a new read of the stored items. | Public release |
@@ -62,6 +66,7 @@ Read this section first.
 | [`docs/PROJECT_MEMORY.md`](PROJECT_MEMORY.md) | Product context, final decisions, and overall cycle status (this file). |
 | [`docs/CYCLE_MEMORY.md`](CYCLE_MEMORY.md) | Record of Cycles 0 to 6 and the original plan. |
 | [`docs/RESEARCH_PLAN.md`](RESEARCH_PLAN.md) | Approved plan for real research (Cycles R0 to R8). |
+| [`docs/LOW_LEVEL_DESIGN.md`](LOW_LEVEL_DESIGN.md) | Code-level design and data flows. |
 | [`.agents/skills/coupletravel-development/SKILL.md`](../.agents/skills/coupletravel-development/SKILL.md) | Workspace skill with workflow rules, lessons learned, and Windows build/test runbook. |
 | [`AGENTS.md`](../AGENTS.md) | Always-on workspace agent rules. |
 

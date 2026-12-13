@@ -10,6 +10,7 @@ Style: ASD-STE100 (Simplified Technical English).
    - [`docs/CYCLE_MEMORY.md`](docs/CYCLE_MEMORY.md) — Cycle 0 record and Cycles 1 to 6 plan.
    - [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) — architectural boundaries and invariants.
    - [`docs/INTEGRATION_SPEC.md`](docs/INTEGRATION_SPEC.md) — operations, routes, and UI payload contract.
+   - [`docs/LOW_LEVEL_DESIGN.md`](docs/LOW_LEVEL_DESIGN.md) — code-level design and data flows.
 
 ## Research Work (Real Search, Agents, Ranking)
 
